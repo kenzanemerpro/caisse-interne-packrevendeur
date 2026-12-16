@@ -1385,6 +1385,7 @@ $("categoryBackdrop").onclick=closeCategoryDrawer;
 $("analyticsPeriod").onchange=renderAnalytics;
 $("goSalesHistory").onclick=()=>document.querySelector('.nav button[data-tab="sales"]').click();
 $("exportSales").onclick=()=>{let rows=[["Référence","Date","Type","Paiement","Statut","Employé","Produit","Quantité","Prix unitaire","Total ligne","Total vente"],...sales.flatMap(s=>(s.items||[]).map(i=>[s.id,s.date,s.type,s.method,s.status||"Enregistrée",s.employee||"Non renseigné",i.name,i.qty,i.price,i.qty*i.price,s.total]))];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(";")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="ventes-demo.csv";a.click();URL.revokeObjectURL(a.href)};
-persistState();renderFilters();renderProducts();renderCart();renderStats();renderTeam();refreshLoginChoices();updateSessionDisplay();renderAnalytics();\nsetInterval(()=>{if(currentEmployee)syncShopifyProducts(false).catch(()=>{});},120000);
+persistState();renderFilters();renderProducts();renderCart();renderStats();renderTeam();refreshLoginChoices();updateSessionDisplay();renderAnalytics();
+setInterval(()=>{if(currentEmployee)syncShopifyProducts(false).catch(()=>{});},120000);
 </script>
 </body></html>

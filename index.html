@@ -1025,7 +1025,7 @@ main{padding:28px;max-width:1500px;width:100%;margin:auto}.top{display:flex;just
     <button data-tab="sales"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4z"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h6"/></svg><span>Ventes</span></button>
     <button data-tab="team"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M17 8a3 3 0 0 1 0 6M18 16a5 5 0 0 1 3 4"/></svg><span>Employés</span></button>
   </nav>
-  <div class="sidebar-foot">Connexion Shopify non activée</div>
+  <div class="sidebar-foot" id="shopifyConnectionStatus">Synchronisation Shopify en attente…</div>
 </aside>
 <main>
   <div class="top"><div class="top-heading"><div class="eyebrow">ESPACE DE VENTE</div><h1 id="pageTitle">Nouvelle vente</h1></div><div class="user"><div class="avatar" id="sessionAvatar">?</div><span><b id="sessionName">Non connecté</b><br><small class="muted" id="sessionRole">Connexion requise</small></span><button class="logout" id="logoutButton">Déconnexion</button></div></div>
@@ -1114,6 +1114,34 @@ let cart=[],clientPrice="",sales=Array.isArray(savedState.sales)?savedState.sale
 products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.stocks[p.id])))p.stock=Math.max(0,Number(savedState.stocks[p.id]))});
 employees.forEach(e=>{if(e.name==="Administrateur")e.admin=true;if(!e.pin)e.pin=e.admin?"0000":"1111";});
 function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
+let shopifySyncRunning=false,shopifyLastSync=null,shopifySyncError="";
+async function syncShopifyProducts(showMessage=false){
+ if(shopifySyncRunning)return;shopifySyncRunning=true;
+ try{
+  const response=await fetch("/api/shopify-products",{cache:"no-store"}),data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Lecture Shopify impossible.");
+  const grouped=new Map();
+  (data.products||[]).filter(x=>x.status==="ACTIVE").forEach(x=>{if(!grouped.has(x.handle))grouped.set(x.handle,[]);grouped.get(x.handle).push(x)});
+  let updated=0,added=0,variantsSkipped=0;
+  for(const [handle,rows] of grouped){
+   if(rows.length!==1){variantsSkipped++;continue}
+   const r=rows[0];let p=products.find(x=>x.handle===handle);
+   if(p){Object.assign(p,{shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,name:r.name,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",brand:r.vendor||p.brand,category:r.category||p.category});updated++}
+   else{const id=products.reduce((m,x)=>Math.max(m,Number(x.id)||0),0)+1,category=r.category||"PARFUMS 50ML";products.push({id,name:r.name,brand:r.vendor||"Grossiste Lyonnais",barcode:r.barcode||"",sku:r.sku||"",category,price:r.price,stock:r.stock,image:r.image,handle,shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId});if(!CATEGORY_ORDER.includes(category))CATEGORY_ORDER.push(category);added++}
+  }
+  persistState();shopifyLastSync=new Date();shopifySyncError="";renderFilters();renderProducts();renderProductTable();renderStats();
+  const status=$("shopifyConnectionStatus");if(status)status.textContent="Shopify connecté · "+shopifyLastSync.toLocaleTimeString("fr-FR");
+  if(showMessage)toast("Shopify synchronisé · "+updated+" actualisés · "+added+" ajoutés"+(variantsSkipped?" · "+variantsSkipped+" produits multi-variantes ignorés":""));
+  return {updated,added,variantsSkipped};
+ }catch(e){shopifySyncError=e.message||"Erreur Shopify";const status=$("shopifyConnectionStatus");if(status)status.textContent="Shopify : "+shopifySyncError;if(showMessage)toast("Synchronisation impossible : "+shopifySyncError);throw e}
+ finally{shopifySyncRunning=false}
+}
+async function pushShopifyStockChanges(changes,reference){
+ const valid=changes.filter(x=>x.inventoryItemId&&Number.isInteger(x.delta)&&x.delta!==0);if(!valid.length)return;
+ const response=await fetch("/api/shopify-adjust-inventory",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({changes:valid,idempotencyKey:reference,reference})});
+ const data=await response.json();if(!response.ok)throw new Error(data.error||"Mise à jour du stock Shopify impossible.");
+}
+
 const euro=n=>n.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
 const $=id=>document.getElementById(id);
 function toast(t){$("toast").textContent=t;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
@@ -1175,20 +1203,18 @@ function renderCart(){
   $("priceHint").textContent=clientPrice!==""?"Prix spécial appliqué à cette commande.":"Laisse vide pour conserver les prix du catalogue.";
 }
 function changeQty(id,d){let l=cart.find(x=>x.id===id),p=products.find(x=>x.id===id);if(!l)return;l.qty+=d;if(l.qty<=0)cart=cart.filter(x=>x.id!==id);else if(l.qty>p.stock){l.qty=p.stock;toast("Stock insuffisant")}renderCart()}
-function checkout(method,type="Physique"){
-  if(!currentEmployee)return toast("Connecte-toi avant d’enregistrer une vente.");
-  if(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Ventes"))return toast("Tu n’as pas l’autorisation d’effectuer des ventes.");
-  if(!cart.length)return toast("Ajoute au moins un produit au panier");
-  for(const item of cart){const p=products.find(x=>x.id===item.id);if(!p||p.stock<item.qty)return toast("Stock insuffisant pour "+item.name+". Vérifie le panier.");}
-  const pricing=getCartPricing();
-  if(pricing.total<=0)return toast("Le prix client doit être supérieur à 0 €.");
-  const total=pricing.total;
-  const ratio=pricing.subtotal>0?total/pricing.subtotal:1;
-  const sale={id:"GL-"+Date.now().toString().slice(-8),date:new Date().toLocaleString("fr-FR"),type,method,status:method==="À encaisser / distance"?"À encaisser":"Enregistrée",employee:currentEmployee.name,employeeId:currentEmployee.name,subtotal:pricing.subtotal,discount:pricing.discount,discountPercent:null,customClientPrice:clientPrice===""?null:total,total,items:cart.map(p=>({id:p.id,name:p.name,sku:p.sku||"",qty:p.qty,regularPrice:p.price,price:Math.round(p.price*ratio*100)/100}))};
-  sales.unshift(sale);
-  cart.forEach(c=>{const p=products.find(x=>x.id===c.id);p.stock-=c.qty});
-  cart=[];clientPrice="";if(typeof closeMobileCartDrawer==="function")closeMobileCartDrawer();persistState();renderCart();renderProducts();renderStats();renderProductTable();renderSales();
-  toast("Vente enregistrée · "+sale.id);
+async function checkout(method,type="Physique"){
+ if(!currentEmployee)return toast("Connecte-toi avant d’enregistrer une vente.");
+ if(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Ventes"))return toast("Tu n’as pas l’autorisation d’effectuer des ventes.");
+ if(!cart.length)return toast("Ajoute au moins un produit au panier");
+ for(const item of cart){const p=products.find(x=>x.id===item.id);if(!p||p.stock<item.qty)return toast("Stock insuffisant pour "+item.name+". Vérifie le panier.");if(!p.inventoryItemId)return toast("Produit non relié au stock Shopify : synchronise le catalogue.");}
+ const pricing=getCartPricing();if(pricing.total<=0)return toast("Le prix client doit être supérieur à 0 €.");
+ const total=pricing.total,ratio=pricing.subtotal>0?total/pricing.subtotal:1,saleId="GL-"+Date.now().toString().slice(-8);
+ const changes=cart.map(item=>({inventoryItemId:products.find(p=>p.id===item.id).inventoryItemId,delta:-item.qty}));
+ try{await pushShopifyStockChanges(changes,"pos-sale-"+saleId)}catch(e){return toast("Vente non enregistrée : "+e.message)}
+ const sale={id:saleId,date:new Date().toLocaleString("fr-FR"),type,method,status:method==="À encaisser / distance"?"À encaisser":"Enregistrée",employee:currentEmployee.name,employeeId:currentEmployee.name,subtotal:pricing.subtotal,discount:pricing.discount,discountPercent:null,customClientPrice:clientPrice===""?null:total,total,items:cart.map(p=>({id:p.id,name:p.name,sku:p.sku||"",qty:p.qty,regularPrice:p.price,price:Math.round(p.price*ratio*100)/100}))};
+ sales.unshift(sale);cart.forEach(c=>{const p=products.find(x=>x.id===c.id);p.stock-=c.qty});
+ cart=[];clientPrice="";if(typeof closeMobileCartDrawer==="function")closeMobileCartDrawer();persistState();renderCart();renderProducts();renderStats();renderProductTable();renderSales();toast("Vente enregistrée et stock Shopify mis à jour · "+sale.id);
 }
 
 function saleDateValue(s){if(s.timestamp)return new Date(s.timestamp);const raw=String(s.date||"");const m=raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);if(m)return new Date(Number(m[3]),Number(m[2])-1,Number(m[1]),Number(m[4]||0),Number(m[5]||0),Number(m[6]||0));const d=new Date(raw);return isNaN(d)?null:d}
@@ -1201,7 +1227,7 @@ const recent=list.slice().sort((a,b)=>(saleDateValue(b)||0)-(saleDateValue(a)||0
 function renderStats(){$("statSales").textContent=sales.length;$("statRevenue").textContent=euro(sales.reduce((s,x)=>s+x.total,0));$("statProducts").textContent=products.length}
 function renderProductTable(){const q=($("productsSearch")?.value||"").trim().toLowerCase();const list=products.filter(p=>[p.name,p.brand,p.category,p.handle].join(" ").toLowerCase().includes(q));$("productTable").innerHTML=list.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Stock actuel</th><th>Action</th></tr></thead><tbody>${list.map(p=>`<tr><td data-label="Produit">${escapeHtml(p.name)}</td><td data-label="Catégorie">${escapeHtml(p.category)}</td><td data-label="Prix">${euro(p.price)}</td><td data-label="Stock actuel"><b>${p.stock}</b></td><td data-label="Action"><button class="ghost" onclick="openStockEditor(${p.id})">Ajuster</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Aucun produit ne correspond à ta recherche.</div>'}
 function openStockEditor(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id));if(!p)return;showModal(`<h3>Ajuster le stock</h3><p><b>${escapeHtml(p.name)}</b></p><p class="muted">Stock actuel : ${p.stock}</p><label>Nouvelle quantité en stock</label><input id="stockValue" type="number" min="0" step="1" value="${p.stock}"><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveStock(${p.id})">Enregistrer</button></div>`)}
-function saveStock(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id));const value=Number($("stockValue").value);if(!p||!Number.isInteger(value)||value<0)return toast("Indique une quantité entière égale ou supérieure à zéro.");p.stock=value;persistState();renderProducts();renderProductTable();closeModal();toast("Stock mis à jour pour "+p.name)}
+async function saveStock(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id)),value=Number($("stockValue").value);if(!p||!Number.isInteger(value)||value<0)return toast("Indique une quantité entière égale ou supérieure à zéro.");if(!p.inventoryItemId)return toast("Produit non relié à Shopify : synchronise le catalogue.");const delta=value-p.stock;if(!delta){closeModal();return}try{await pushShopifyStockChanges([{inventoryItemId:p.inventoryItemId,delta}],"pos-stock-"+p.id+"-"+Date.now());p.stock=value;persistState();renderProducts();renderProductTable();closeModal();toast("Stock Shopify mis à jour pour "+p.name)}catch(e){toast("Stock non modifié : "+e.message)}}
 function renderSales(){$("salesTable").innerHTML=sales.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Référence</th><th>Date</th><th>Type</th><th>Paiement</th><th>Statut</th><th>Employé</th><th>Total</th><th>Détail</th></tr></thead><tbody>${sales.map((s,i)=>`<tr><td data-label="Référence"><b>${escapeHtml(s.id)}</b></td><td data-label="Date">${escapeHtml(s.date)}</td><td data-label="Type">${escapeHtml(s.type)}</td><td data-label="Paiement">${escapeHtml(s.method)}</td><td data-label="Statut">${escapeHtml(s.status||"Enregistrée")}</td><td data-label="Employé">${escapeHtml(s.employee||"Non renseigné")}</td><td data-label="Total"><b>${euro(s.total)}</b></td><td data-label="Détail"><button class="ghost" onclick="showSaleDetails(${i})">Voir</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Aucune vente enregistrée pour le moment.</div>'}
 function showSaleDetails(index){const s=sales[index];if(!s)return;const lines=(s.items||[]).map(i=>`<div class="line"><div><b>${escapeHtml(i.name)}</b><br><small>${i.qty} × ${euro(i.price)}</small></div><b>${euro(i.qty*i.price)}</b></div>`).join("");showModal(`<h3>Détail de la vente</h3><p><b>${escapeHtml(s.id)}</b> · ${escapeHtml(s.date)}</p><p class="muted">${escapeHtml(s.type)} · ${escapeHtml(s.method)} · ${escapeHtml(s.status||"Enregistrée")}<br>Vendeur : <b>${escapeHtml(s.employee||"Non renseigné")}</b></p>${lines}${s.discount>0?`<p class="muted">Sous-total : ${euro(s.subtotal||s.total)} · Remise : ${euro(s.discount)}</p>`:""}<div class="total"><span>Total client</span><strong>${euro(s.total)}</strong></div><div class="modal-actions"><button onclick="closeModal()">Fermer</button></div>`)}
 const EMPLOYEE_RIGHTS=["Ventes","Consulter les stocks","Modifier les stocks","Modifier les prix","Appliquer des remises","Gérer les clients","Remboursements","Statistiques"];
@@ -1335,6 +1361,6 @@ $("categoryBackdrop").onclick=closeCategoryDrawer;
 $("analyticsPeriod").onchange=renderAnalytics;
 $("goSalesHistory").onclick=()=>document.querySelector('.nav button[data-tab="sales"]').click();
 $("exportSales").onclick=()=>{let rows=[["Référence","Date","Type","Paiement","Statut","Employé","Produit","Quantité","Prix unitaire","Total ligne","Total vente"],...sales.flatMap(s=>(s.items||[]).map(i=>[s.id,s.date,s.type,s.method,s.status||"Enregistrée",s.employee||"Non renseigné",i.name,i.qty,i.price,i.qty*i.price,s.total]))];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(";")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="ventes-demo.csv";a.click();URL.revokeObjectURL(a.href)};
-persistState();renderFilters();renderProducts();renderCart();renderStats();renderTeam();refreshLoginChoices();updateSessionDisplay();renderAnalytics();
+persistState();renderFilters();renderProducts();renderCart();renderStats();renderTeam();refreshLoginChoices();updateSessionDisplay();renderAnalytics();\nsyncShopifyProducts(false).catch(()=>{});setInterval(()=>syncShopifyProducts(false).catch(()=>{}),120000);
 </script>
 </body></html>

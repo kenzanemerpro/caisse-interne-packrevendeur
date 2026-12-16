@@ -1139,9 +1139,11 @@ async function syncShopifyProducts(showMessage=false){
   }
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||"Lecture Shopify impossible.");
+  const activeShopifyProducts=(data.products||[]).filter(x=>x.status==="ACTIVE");
+  const activeVariantIds=new Set(activeShopifyProducts.map(x=>String(x.shopifyVariantId||"")).filter(Boolean));
   const grouped=new Map();
-  (data.products||[]).filter(x=>x.status==="ACTIVE").forEach(x=>{if(!grouped.has(x.handle))grouped.set(x.handle,[]);grouped.get(x.handle).push(x)});
-  let updated=0,added=0;
+  activeShopifyProducts.forEach(x=>{if(!grouped.has(x.handle))grouped.set(x.handle,[]);grouped.get(x.handle).push(x)});
+  let updated=0,added=0,removed=0;
   for(const [handle,items] of grouped){
    const multi=items.length>1&&items.some(x=>x.variantTitle&&x.variantTitle!=="Default Title");
    const template=products.find(x=>x.handle===handle)||products.find(x=>x.shopifyProductId===items[0].shopifyProductId);
@@ -1167,10 +1169,22 @@ async function syncShopifyProducts(showMessage=false){
     }
    }
   }
-  persistState();shopifyLastSync=new Date();shopifySyncError="";renderFilters();renderProducts();renderProductTable();renderStats();
+  // Synchronise aussi les suppressions/archivages Shopify : seules les références
+  // déjà reliées à Shopify sont retirées; les produits locaux non reliés restent.
+  for(let i=products.length-1;i>=0;i--){
+   const p=products[i];
+   if(p.shopifyVariantId&&!activeVariantIds.has(String(p.shopifyVariantId))){
+    products.splice(i,1);
+    if(typeof cart!=="undefined"&&Array.isArray(cart)){
+     for(let j=cart.length-1;j>=0;j--)if(Number(cart[j].id)===Number(p.id))cart.splice(j,1);
+    }
+    removed++;
+   }
+  }
+  persistState();shopifyLastSync=new Date();shopifySyncError="";renderFilters();renderProducts();renderProductTable();renderStats();if(typeof renderCart==="function")renderCart();
   const unlinkedProducts=products.filter(p=>!p.inventoryItemId);const statusText="Shopify connecté · "+shopifyLastSync.toLocaleTimeString("fr-FR")+" · "+updated+" liés · "+unlinkedProducts.length+" à relier";const status=$("shopifyConnectionStatus");if(status)status.textContent=statusText;const topStatus=$("shopifyTopStatus");if(topStatus){topStatus.classList.add("is-connected");topStatus.classList.remove("is-error");topStatus.querySelector("span:last-child").textContent=statusText;topStatus.title="Cliquer pour afficher les produits non reliés";topStatus.style.cursor="pointer";topStatus.onclick=()=>{if(!currentEmployee||!currentEmployee.admin)return toast("Liste réservée à l’administrateur.");const rows=unlinkedProducts.length?unlinkedProducts.map(p=>`<li><b>${escapeHtml(p.name||"Sans nom")}</b> · ${escapeHtml(p.category||"Sans catégorie")} · SKU : ${escapeHtml(p.sku||"—")} · Code-barres : ${escapeHtml(p.barcode||"—")}</li>`).join(""):"<li>Tous les produits sont reliés.</li>";showModal(`<h3>Produits non reliés à Shopify (${unlinkedProducts.length})</h3><p class="muted">Ces références ne peuvent pas encore synchroniser leur stock ni être vendues depuis la caisse.</p><div style="max-height:55vh;overflow:auto"><ol style="padding-left:22px;line-height:1.7">${rows}</ol></div><div class="modal-actions"><button onclick="closeModal()">Fermer</button></div>`);};}
-  if(showMessage)toast("Shopify synchronisé · "+updated+" produits liés · "+added+" ajoutés");
-  return {updated,added};
+  if(showMessage)toast("Shopify synchronisé · "+updated+" modifiés · "+added+" ajoutés · "+removed+" supprimés");
+  return {updated,added,removed};
  }catch(e){shopifySyncError=e.message||"Erreur Shopify";const statusText="Shopify : "+shopifySyncError;const status=$("shopifyConnectionStatus");if(status)status.textContent=statusText;const topStatus=$("shopifyTopStatus");if(topStatus){topStatus.classList.add("is-error");topStatus.classList.remove("is-connected");topStatus.querySelector("span:last-child").textContent=statusText;}if(showMessage)toast("Synchronisation impossible : "+shopifySyncError);throw e}
  finally{shopifySyncRunning=false}
 }

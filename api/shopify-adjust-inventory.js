@@ -23,7 +23,8 @@ module.exports=async function(req,res){
   const clean=[];
   for(const item of changes){
    if(typeof item.inventoryItemId!=="string"||!/^gid:\/\/shopify\/InventoryItem\/\d+$/.test(item.inventoryItemId)||!Number.isInteger(item.delta)||item.delta===0||Math.abs(item.delta)>100000)return res.status(400).json({error:"Un article ou une variation de stock est invalide."});
-   clean.push({inventoryItemId:item.inventoryItemId,delta:item.delta});
+   if(item.changeFromQuantity!==null&&!Number.isInteger(item.changeFromQuantity))return res.status(400).json({error:"Quantité de départ invalide."});
+   clean.push({inventoryItemId:item.inventoryItemId,delta:item.delta,changeFromQuantity:item.changeFromQuantity??null});
   }
   const loc=await gql("query { locations(first:20) { nodes { id name isActive } } }"),locations=(loc.locations?.nodes||[]).filter(x=>x.isActive);
   if(locations.length!==1)return res.status(409).json({error:"La boutique doit avoir exactement un emplacement de stock actif."});

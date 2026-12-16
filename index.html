@@ -1133,21 +1133,23 @@ async async function syncShopifyProducts(showMessage=false){
   (data.products||[]).filter(x=>x.status==="ACTIVE").forEach(x=>{if(!grouped.has(x.handle))grouped.set(x.handle,[]);grouped.get(x.handle).push(x)});
   let updated=0,added=0;
   for(const [handle,rows] of grouped){
-   for(const r of rows){
-    const multi=rows.length>1&&r.variantTitle&&r.variantTitle!=="Default Title";
-    const localHandle=multi?handle+"::"+r.shopifyVariantId:handle;
+   const multi=rows.length>1&&rows.some(x=>x.variantTitle&&x.variantTitle!=="Default Title");
+   const template=products.find(x=>x.handle===handle);
+   rows.forEach((r,index)=>{
+    const localHandle=multi&&index>0?handle+"::"+r.shopifyVariantId:handle;
+    const variantName=multi?r.name+" — "+r.variantTitle:r.name;
     let p=products.find(x=>x.handle===localHandle);
     if(p){
-     Object.assign(p,{shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,name:multi?r.name+" — "+r.variantTitle:r.name,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",brand:p.brand||r.vendor||"Grossiste Lyonnais"});
+     Object.assign(p,{shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,name:variantName,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",brand:p.brand||r.vendor||"Grossiste Lyonnais"});
      updated++;
     }else{
      const id=products.reduce((m,x)=>Math.max(m,Number(x.id)||0),0)+1;
-     const category=rows.length===1?(r.category||"PARFUMS 50ML"):"PARFUMS 50ML";
-     products.push({id,name:multi?r.name+" — "+r.variantTitle:r.name,brand:r.vendor||"Grossiste Lyonnais",barcode:r.barcode||"",sku:r.sku||"",category,price:r.price,stock:r.stock,image:r.image,handle:localHandle,shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId});
+     const category=template?.category||r.category||"PARFUMS 50ML";
+     products.push({id,name:variantName,brand:template?.brand||r.vendor||"Grossiste Lyonnais",barcode:r.barcode||"",sku:r.sku||"",category,price:r.price,stock:r.stock,image:r.image||template?.image||"",handle:localHandle,shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId});
      if(!CATEGORY_ORDER.includes(category))CATEGORY_ORDER.push(category);
      added++;
     }
-   }
+   });
   }
   persistState();shopifyLastSync=new Date();shopifySyncError="";renderFilters();renderProducts();renderProductTable();renderStats();
   const status=$("shopifyConnectionStatus");if(status)status.textContent="Shopify connecté · "+shopifyLastSync.toLocaleTimeString("fr-FR");

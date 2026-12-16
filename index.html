@@ -1115,31 +1115,53 @@ products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.sto
 employees.forEach(e=>{if(e.name==="Administrateur")e.admin=true;if(!e.pin)e.pin=e.admin?"0000":"1111";});
 function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
 let shopifySyncRunning=false,shopifyLastSync=null,shopifySyncError="";
-async function syncShopifyProducts(showMessage=false){
+async async function syncShopifyProducts(showMessage=false){
  if(shopifySyncRunning)return;shopifySyncRunning=true;
  try{
-  const response=await fetch("/api/shopify-products",{cache:"no-store"}),data=await response.json();
+  let response=await fetch("/api/shopify-products",{cache:"no-store"});
+  if(response.status===401){
+   const pin=prompt("Code de synchronisation Shopify (à demander à l'administrateur) :");
+   if(!pin)throw new Error("Connexion Shopify annulée.");
+   const auth=await fetch("/api/shopify-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});
+   const authData=await auth.json();
+   if(!auth.ok)throw new Error(authData.error||"Connexion Shopify refusée.");
+   response=await fetch("/api/shopify-products",{cache:"no-store"});
+  }
+  const data=await response.json();
   if(!response.ok)throw new Error(data.error||"Lecture Shopify impossible.");
   const grouped=new Map();
   (data.products||[]).filter(x=>x.status==="ACTIVE").forEach(x=>{if(!grouped.has(x.handle))grouped.set(x.handle,[]);grouped.get(x.handle).push(x)});
-  let updated=0,added=0,variantsSkipped=0;
+  let updated=0,added=0;
   for(const [handle,rows] of grouped){
-   if(rows.length!==1){variantsSkipped++;continue}
-   const r=rows[0];let p=products.find(x=>x.handle===handle);
-   if(p){Object.assign(p,{shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,name:r.name,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",brand:r.vendor||p.brand,category:r.category||p.category});updated++}
-   else{const id=products.reduce((m,x)=>Math.max(m,Number(x.id)||0),0)+1,category=r.category||"PARFUMS 50ML";products.push({id,name:r.name,brand:r.vendor||"Grossiste Lyonnais",barcode:r.barcode||"",sku:r.sku||"",category,price:r.price,stock:r.stock,image:r.image,handle,shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId});if(!CATEGORY_ORDER.includes(category))CATEGORY_ORDER.push(category);added++}
+   for(const r of rows){
+    const multi=rows.length>1&&r.variantTitle&&r.variantTitle!=="Default Title";
+    const localHandle=multi?handle+"::"+r.shopifyVariantId:handle;
+    let p=products.find(x=>x.handle===localHandle);
+    if(p){
+     Object.assign(p,{shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,name:multi?r.name+" — "+r.variantTitle:r.name,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",brand:p.brand||r.vendor||"Grossiste Lyonnais"});
+     updated++;
+    }else{
+     const id=products.reduce((m,x)=>Math.max(m,Number(x.id)||0),0)+1;
+     const category=rows.length===1?(r.category||"PARFUMS 50ML"):"PARFUMS 50ML";
+     products.push({id,name:multi?r.name+" — "+r.variantTitle:r.name,brand:r.vendor||"Grossiste Lyonnais",barcode:r.barcode||"",sku:r.sku||"",category,price:r.price,stock:r.stock,image:r.image,handle:localHandle,shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId});
+     if(!CATEGORY_ORDER.includes(category))CATEGORY_ORDER.push(category);
+     added++;
+    }
+   }
   }
   persistState();shopifyLastSync=new Date();shopifySyncError="";renderFilters();renderProducts();renderProductTable();renderStats();
   const status=$("shopifyConnectionStatus");if(status)status.textContent="Shopify connecté · "+shopifyLastSync.toLocaleTimeString("fr-FR");
-  if(showMessage)toast("Shopify synchronisé · "+updated+" actualisés · "+added+" ajoutés"+(variantsSkipped?" · "+variantsSkipped+" produits multi-variantes ignorés":""));
-  return {updated,added,variantsSkipped};
+  if(showMessage)toast("Shopify synchronisé · "+updated+" actualisés · "+added+" ajoutés");
+  return {updated,added};
  }catch(e){shopifySyncError=e.message||"Erreur Shopify";const status=$("shopifyConnectionStatus");if(status)status.textContent="Shopify : "+shopifySyncError;if(showMessage)toast("Synchronisation impossible : "+shopifySyncError);throw e}
  finally{shopifySyncRunning=false}
 }
 async function pushShopifyStockChanges(changes,reference){
  const valid=changes.filter(x=>x.inventoryItemId&&Number.isInteger(x.delta)&&x.delta!==0);if(!valid.length)return;
- const response=await fetch("/api/shopify-adjust-inventory",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({changes:valid,idempotencyKey:reference,reference})});
- const data=await response.json();if(!response.ok)throw new Error(data.error||"Mise à jour du stock Shopify impossible.");
+ let response=await fetch("/api/shopify-adjust-inventory",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({changes:valid,idempotencyKey:reference,reference})});
+ let data=await response.json();
+ if(response.status===401){const pin=prompt("Code de synchronisation Shopify :");if(!pin)throw new Error("Connexion Shopify annulée.");const auth=await fetch("/api/shopify-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});const authData=await auth.json();if(!auth.ok)throw new Error(authData.error||"Connexion Shopify refusée.");response=await fetch("/api/shopify-adjust-inventory",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({changes:valid,idempotencyKey:reference,reference})});data=await response.json();}
+ if(!response.ok)throw new Error(data.error||"Mise à jour du stock Shopify impossible.");
 }
 
 const euro=n=>n.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
@@ -1275,7 +1297,7 @@ function confirmDeleteEmployee(i){
 }
 function refreshLoginChoices(){$("loginEmployee").innerHTML=employees.map((e,i)=>`<option value="${i}">${escapeHtml(e.name)}${e.admin?" · Administrateur":""}</option>`).join("")}
 function updateSessionDisplay(){const staffTab=document.querySelector('.nav button[data-tab="team"]');if(staffTab)staffTab.style.display=currentEmployee&&currentEmployee.admin?"":"none";if(!currentEmployee||!currentEmployee.admin){const teamSection=$("team");if(teamSection&&teamSection.classList.contains("active"))document.querySelector('.nav button[data-tab="cash"]').click();}$("sessionName").textContent=currentEmployee?currentEmployee.name:"Non connecté";$("sessionRole").textContent=currentEmployee?(currentEmployee.admin?"Administrateur · Accès complet":"Employé · Session active"):"Connexion requise";$("sessionAvatar").textContent=currentEmployee?currentEmployee.name.trim().charAt(0).toUpperCase():"?"}
-function login(){const e=employees[Number($("loginEmployee").value)],pin=$("loginPin").value.trim();if(!e||pin!==e.pin){toast("Employé ou code PIN incorrect.");$("loginPin").value="";return}currentEmployee=e;$("loginPin").value="";$("loginOverlay").style.display="none";updateSessionDisplay();toast("Bienvenue "+e.name)}
+function login(){const e=employees[Number($("loginEmployee").value)],pin=$("loginPin").value.trim();if(!e||pin!==e.pin){toast("Employé ou code PIN incorrect.");$("loginPin").value="";return}currentEmployee=e;$("loginPin").value="";$("loginOverlay").style.display="none";updateSessionDisplay();syncShopifyProducts(false).catch(()=>{});toast("Bienvenue "+e.name)}
 $("loginButton").onclick=login;$("loginPin").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
 $("logoutButton").onclick=()=>{if(cart.length&&!confirm("Le panier en cours sera vidé. Se déconnecter ?"))return;cart=[];renderCart();currentEmployee=null;updateSessionDisplay();refreshLoginChoices();$("loginOverlay").style.display="flex";$("loginPin").value=""};
 $("changeAdminPin").onclick=()=>{if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");showModal(`<h3>Modifier le PIN administrateur</h3><p class="muted">PIN initial : 0000. Change-le avant de laisser utiliser la caisse.</p><label>Nouveau PIN (4 à 6 chiffres)</label><input id="adminPinNew" type="password" inputmode="numeric" maxlength="6"><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveAdminPin()">Enregistrer</button></div>`)}
@@ -1361,6 +1383,6 @@ $("categoryBackdrop").onclick=closeCategoryDrawer;
 $("analyticsPeriod").onchange=renderAnalytics;
 $("goSalesHistory").onclick=()=>document.querySelector('.nav button[data-tab="sales"]').click();
 $("exportSales").onclick=()=>{let rows=[["Référence","Date","Type","Paiement","Statut","Employé","Produit","Quantité","Prix unitaire","Total ligne","Total vente"],...sales.flatMap(s=>(s.items||[]).map(i=>[s.id,s.date,s.type,s.method,s.status||"Enregistrée",s.employee||"Non renseigné",i.name,i.qty,i.price,i.qty*i.price,s.total]))];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(";")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="ventes-demo.csv";a.click();URL.revokeObjectURL(a.href)};
-persistState();renderFilters();renderProducts();renderCart();renderStats();renderTeam();refreshLoginChoices();updateSessionDisplay();renderAnalytics();\nsyncShopifyProducts(false).catch(()=>{});setInterval(()=>syncShopifyProducts(false).catch(()=>{}),120000);
+persistState();renderFilters();renderProducts();renderCart();renderStats();renderTeam();refreshLoginChoices();updateSessionDisplay();renderAnalytics();\nsetInterval(()=>{if(currentEmployee)syncShopifyProducts(false).catch(()=>{});},120000);
 </script>
 </body></html>

@@ -1,4 +1,5 @@
-const API_VERSION = "2026-10";
+const API_VERSION = "2026-07";
+const { requirePosSession } = require("./_auth");
 
 let cachedToken = null;
 let tokenExpiresAt = 0;
@@ -64,6 +65,8 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Méthode non autorisée." });
   }
 
+  if (!requirePosSession(req, res)) return;
+
   try {
     const locationsData = await shopifyGraphQL(`
       query Locations {
@@ -74,6 +77,7 @@ module.exports = async function handler(req, res) {
     `);
 
     const locations = (locationsData.locations?.nodes || []).filter(location => location.isActive);
+    if (locations.length !== 1) return res.status(409).json({ error: "La boutique doit avoir exactement un emplacement de stock actif." });
     if (!locations.length) {
       return res.status(200).json({ products: [], locations: [], warning: "Aucun emplacement Shopify actif." });
     }

@@ -1115,7 +1115,7 @@ products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.sto
 employees.forEach(e=>{if(e.name==="Administrateur")e.admin=true;if(!e.pin)e.pin=e.admin?"0000":"1111";});
 function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
 let shopifySyncRunning=false,shopifyLastSync=null,shopifySyncError="";
-async async function syncShopifyProducts(showMessage=false){
+async function syncShopifyProducts(showMessage=false){
  if(shopifySyncRunning)return;shopifySyncRunning=true;
  try{
   let response=await fetch("/api/shopify-products",{cache:"no-store"});

@@ -19,19 +19,34 @@ async function getAccessToken() {
   const clientId = requiredEnv("SHOPIFY_CLIENT_ID");
   const clientSecret = requiredEnv("SHOPIFY_CLIENT_SECRET");
 
-  const response = await fetch(`https://${shop}/admin/oauth/access_token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "client_credentials",
-      client_id: clientId,
-      client_secret: clientSecret
-    })
-  });
+  let response;
+  try {
+    response = await fetch(`https://${shop}/admin/oauth/access_token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: clientId,
+        client_secret: clientSecret
+      }),
+      redirect: "error"
+    });
+  } catch (error) {
+    throw new Error("Connexion au serveur d'authentification Shopify impossible : " + error.message);
+  }
 
-  const data = await response.json();
+  const raw = await response.text();
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    const html = /<!doctype html|<html/i.test(raw);
+    throw new Error(html
+      ? `Shopify a renvoyé une page HTML au lieu du jeton (HTTP ${response.status}). Vérifie que le domaine myshopify et le type d'application correspondent à la boutique.`
+      : `Réponse d'authentification Shopify illisible (HTTP ${response.status}).`);
+  }
   if (!response.ok || !data.access_token) {
-    throw new Error(data.error_description || data.error || "Authentification Shopify impossible.");
+    throw new Error(data.error_description || data.error || `Authentification Shopify refusée (HTTP ${response.status}).`);
   }
 
   cachedToken = data.access_token;
@@ -51,9 +66,17 @@ async function shopifyGraphQL(query, variables = {}) {
     body: JSON.stringify({ query, variables })
   });
 
-  const payload = await response.json();
+  const raw = await response.text();
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    throw new Error(/<!doctype html|<html/i.test(raw)
+      ? `Shopify a renvoyé une page HTML pour l'API GraphQL (HTTP ${response.status}).`
+      : `Réponse GraphQL Shopify illisible (HTTP ${response.status}).`);
+  }
   if (!response.ok || payload.errors?.length) {
-    throw new Error(payload.errors?.map(error => error.message).join("; ") || "Erreur API Shopify.");
+    throw new Error(payload.errors?.map(error => error.message).join("; ") || `Erreur API Shopify (HTTP ${response.status}).`);
   }
   return payload.data;
 }

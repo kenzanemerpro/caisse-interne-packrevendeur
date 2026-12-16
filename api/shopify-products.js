@@ -95,7 +95,8 @@ module.exports = async function handler(req, res) {
             productType
             status
             featuredImage { url }
-            variants(first: 100) {
+            variants(first: 20) {
+              pageInfo { hasNextPage }
               nodes {
                 id
                 title
@@ -141,7 +142,9 @@ module.exports = async function handler(req, res) {
             barcode: variant.barcode || "",
             price: Number(variant.price || 0),
             stock: Number(available),
+            tracked: Boolean(variant.inventoryItem?.tracked),
             image: product.featuredImage?.url || "",
+            hasMoreVariants: Boolean(product.variants?.pageInfo?.hasNextPage),
             status: product.status
           });
         }

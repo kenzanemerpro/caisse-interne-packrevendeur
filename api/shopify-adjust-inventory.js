@@ -27,13 +27,13 @@ module.exports=async function(req,res){
   }
   const loc=await gql("query { locations(first:20) { nodes { id name isActive } } }"),locations=(loc.locations?.nodes||[]).filter(x=>x.isActive);
   if(locations.length!==1)return res.status(409).json({error:"La boutique doit avoir exactement un emplacement de stock actif."});
-  const query=`mutation Adjust($input: InventoryAdjustQuantitiesInput!) {
-   inventoryAdjustQuantities(input:$input) {
+  const query=`mutation Adjust($input: InventoryAdjustQuantitiesInput!, $key: String!) {
+   inventoryAdjustQuantities(input:$input) @idempotent(key:$key) {
     userErrors { field message }
     inventoryAdjustmentGroup { createdAt changes { name delta } }
    }
   }`;
-  const data=await gql(query,{input:{reason:"correction",name:"available",referenceDocumentUri:"https://caisse-interne-packrevendeur.vercel.app/stock/"+encodeURIComponent(reference||idempotencyKey),changes:clean.map(x=>({...x,locationId:locations[0].id}))}});
+  const data=await gql(query,{key:idempotencyKey,input:{reason:"correction",name:"available",referenceDocumentUri:"https://caisse-interne-packrevendeur.vercel.app/stock/"+encodeURIComponent(reference||idempotencyKey),changes:clean.map(x=>({...x,locationId:locations[0].id}))}});
   const result=data.inventoryAdjustQuantities;
   if(result.userErrors?.length)return res.status(422).json({error:result.userErrors.map(e=>e.message).join("; ")});
   return res.status(200).json({ok:true,changes:clean,location:{id:locations[0].id,name:locations[0].name}});

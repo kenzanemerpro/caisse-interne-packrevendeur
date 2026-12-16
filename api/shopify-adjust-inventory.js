@@ -1,4 +1,5 @@
-const API_VERSION = "2026-10";
+const API_VERSION = "2026-07";
+const { requirePosSession } = require("./_auth");
 let cachedToken = null, tokenExpiresAt = 0;
 function env(name){if(!process.env[name])throw new Error("Variable Vercel manquante : "+name);return process.env[name];}
 async function token(){
@@ -14,6 +15,7 @@ async function gql(query,variables={}){
 module.exports=async function(req,res){
  res.setHeader("Cache-Control","no-store");
  if(req.method!=="POST"){res.setHeader("Allow","POST");return res.status(405).json({error:"Méthode non autorisée."});}
+ if(!requirePosSession(req,res))return;
  try{
   const {changes,idempotencyKey,reference}=req.body||{};
   if(!Array.isArray(changes)||!changes.length||changes.length>100)return res.status(400).json({error:"Liste de changements invalide."});

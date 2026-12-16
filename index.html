@@ -1115,6 +1115,9 @@ products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.sto
 employees.forEach(e=>{if(e.name==="Administrateur")e.admin=true;if(!e.pin)e.pin=e.admin?"0000":"1111";});
 function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
 let shopifySyncRunning=false,shopifyLastSync=null,shopifySyncError="";
+function normalizeShopifyMatch(value){
+ return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\\s+/g," ");
+}
 async function syncShopifyProducts(showMessage=false){
  if(shopifySyncRunning)return;shopifySyncRunning=true;
  try{
@@ -1132,15 +1135,21 @@ async function syncShopifyProducts(showMessage=false){
   const grouped=new Map();
   (data.products||[]).filter(x=>x.status==="ACTIVE").forEach(x=>{if(!grouped.has(x.handle))grouped.set(x.handle,[]);grouped.get(x.handle).push(x)});
   let updated=0,added=0;
-  for(const [handle,rows] of grouped){
-   const multi=rows.length>1&&rows.some(x=>x.variantTitle&&x.variantTitle!=="Default Title");
-   const template=products.find(x=>x.handle===handle);
-   rows.forEach((r,index)=>{
-    const localHandle=multi&&index>0?handle+"::"+r.shopifyVariantId:handle;
-    const variantName=multi?r.name+" — "+r.variantTitle:r.name;
-    let p=products.find(x=>x.handle===localHandle);
+  for(const [handle,items] of grouped){
+   const multi=items.length>1&&items.some(x=>x.variantTitle&&x.variantTitle!=="Default Title");
+   const template=products.find(x=>x.handle===handle)||products.find(x=>x.shopifyProductId===items[0].shopifyProductId);
+   for(let index=0;index<items.length;index++){
+    const r=items[index],variantKey=String(r.shopifyVariantId||"");
+    const localHandle=multi&&index>0?handle+"::"+variantKey:handle;
+    let p=products.find(x=>variantKey&&x.shopifyVariantId===variantKey)||products.find(x=>x.handle===localHandle);
+    const norm=value=>normalizeShopifyMatch(value);
+    const uniqueMatch=(field,value)=>{if(!value)return null;const matches=products.filter(x=>!x.shopifyVariantId&&norm(x[field])===norm(value));return matches.length===1?matches[0]:null};
+    if(!p&&r.sku)p=uniqueMatch("sku",r.sku);
+    if(!p&&r.barcode)p=uniqueMatch("barcode",r.barcode);
+    if(!p){const matches=products.filter(x=>!x.shopifyVariantId&&norm(x.name)===norm(r.name));if(matches.length===1)p=matches[0]}
+    const variantName=multi&&r.variantTitle&&r.variantTitle!=="Default Title"?r.name+" — "+r.variantTitle:r.name;
     if(p){
-     Object.assign(p,{shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,name:variantName,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",brand:p.brand||r.vendor||"Grossiste Lyonnais"});
+     Object.assign(p,{shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",handle:localHandle,brand:p.brand||r.vendor||"Grossiste Lyonnais"});
      updated++;
     }else{
      const id=products.reduce((m,x)=>Math.max(m,Number(x.id)||0),0)+1;
@@ -1149,23 +1158,15 @@ async function syncShopifyProducts(showMessage=false){
      if(!CATEGORY_ORDER.includes(category))CATEGORY_ORDER.push(category);
      added++;
     }
-   });
+   }
   }
   persistState();shopifyLastSync=new Date();shopifySyncError="";renderFilters();renderProducts();renderProductTable();renderStats();
-  const status=$("shopifyConnectionStatus");if(status)status.textContent="Shopify connecté · "+shopifyLastSync.toLocaleTimeString("fr-FR");
-  if(showMessage)toast("Shopify synchronisé · "+updated+" actualisés · "+added+" ajoutés");
+  const status=$("shopifyConnectionStatus");if(status)status.textContent="Shopify connecté · "+shopifyLastSync.toLocaleTimeString("fr-FR")+" · "+updated+" liés";
+  if(showMessage)toast("Shopify synchronisé · "+updated+" produits liés · "+added+" ajoutés");
   return {updated,added};
  }catch(e){shopifySyncError=e.message||"Erreur Shopify";const status=$("shopifyConnectionStatus");if(status)status.textContent="Shopify : "+shopifySyncError;if(showMessage)toast("Synchronisation impossible : "+shopifySyncError);throw e}
  finally{shopifySyncRunning=false}
 }
-async function pushShopifyStockChanges(changes,reference){
- const valid=changes.filter(x=>x.inventoryItemId&&Number.isInteger(x.delta)&&x.delta!==0);if(!valid.length)return;
- let response=await fetch("/api/shopify-adjust-inventory",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({changes:valid,idempotencyKey:reference,reference})});
- let data=await response.json();
- if(response.status===401){const pin=prompt("Code de synchronisation Shopify :");if(!pin)throw new Error("Connexion Shopify annulée.");const auth=await fetch("/api/shopify-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});const authData=await auth.json();if(!auth.ok)throw new Error(authData.error||"Connexion Shopify refusée.");response=await fetch("/api/shopify-adjust-inventory",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({changes:valid,idempotencyKey:reference,reference})});data=await response.json();}
- if(!response.ok)throw new Error(data.error||"Mise à jour du stock Shopify impossible.");
-}
-
 const euro=n=>n.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
 const $=id=>document.getElementById(id);
 function toast(t){$("toast").textContent=t;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}

@@ -1435,8 +1435,6 @@ const cashAddCategoryButton=$("cashAddCategoryButton");
 if(cashAddCategoryButton)cashAddCategoryButton.onclick=createCategory;
 const cashNewCategoryName=$("cashNewCategoryName");
 if(cashNewCategoryName)cashNewCategoryName.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();createCategory()}});
-const cashNewCategoryName=$("cashNewCategoryName");
-if(cashNewCategoryName)cashNewCategoryName.addEventListener("keydown",e=>{if(e.key==="Enter")createCategory()});
 
 document.querySelectorAll(".nav button[data-tab]").forEach(b=>{
   b.onclick=()=>{

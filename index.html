@@ -1128,7 +1128,7 @@ try{
 let cart=[],clientPrice="",sales=Array.isArray(savedState.sales)?savedState.sales:[],employees=Array.isArray(savedState.employees)&&savedState.employees.length?savedState.employees:[{name:"Administrateur",role:"Admin",rights:["Toutes les permissions"],admin:true,pin:"0000"},{name:"Employé",role:"Employé",rights:["Ventes","Consulter les stocks"],pin:"1111"}],filter="Tous",currentEmployee=null;
 products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.stocks[p.id])))p.stock=Math.max(0,Number(savedState.stocks[p.id]));if(savedState.categoryAssignments&&savedState.categoryAssignments[p.id])p.category=savedState.categoryAssignments[p.id]});
 employees.forEach(e=>{if(e.name==="Administrateur")e.admin=true;if(!e.pin)e.pin=e.admin?"0000":"1111";});
-function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees,categories:CATEGORY_ORDER,customCategories:CUSTOM_CATEGORIES,categoryAssignments:Object.fromEntries(products.map(p=>[p.id,p.category||"PARFUMS 50ML"]))}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
+function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees,categories:CATEGORY_ORDER,customCategories:CUSTOM_CATEGORIES,categoryAssignments:Object.fromEntries(products.map(p=>[p.id,p.category||"PARFUMS 50ML"])),deletedCategories:DELETED_CATEGORIES}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
 let shopifySyncRunning=false,shopifyLastSync=null,shopifySyncError="";
 function normalizeShopifyMatch(value){
  return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\\s+/g," ");
@@ -1199,9 +1199,10 @@ async function syncShopifyProducts(showMessage=false){
 const euro=n=>n.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
 const $=id=>document.getElementById(id);
 function toast(t){$("toast").textContent=t;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
-let CATEGORY_ORDER=["SPRAYS", "BRUMES", "MINI BRUMES", "ROLL-ON", "MUSCS TAHARA", "AIR FRESHENER", "LINGETTES", "TUBES 35ML", "LUXURY 30ML", "LATTAFA", "VOLARÉ", "PARIS CORNER", "MAISON EAU D'OR", "MAISON ALHAMBRA", "FRAGRANCE WORLD", "FRENCH AVENUE", "GULF ORCHID", "LOUI MARTIN", "DUBAÏ FLOWER", "REEF", "FRAGRANZA", "GRIS MONTAIGNE", "COLLECTION ÉTOILÉE", "COLLECTION PRIVÉE GAZELLE", "COLLECTION MADE IN FRANCE", "QUINTESSENCE", "PARFUMS 50ML", "COFFRETS", "CHOCOLATS"];
-(savedState.categories||[]).forEach(c=>{if(typeof c==="string"&&c.trim()&&!CATEGORY_ORDER.includes(c))CATEGORY_ORDER.push(c.trim())}); 
-products.forEach(p=>{const c=p.category||"PARFUMS 50ML";if(!CATEGORY_ORDER.includes(c))CATEGORY_ORDER.push(c)});
+let DELETED_CATEGORIES=Array.isArray(savedState.deletedCategories)?savedState.deletedCategories.filter(c=>typeof c==="string"&&c.trim()):[];
+let CATEGORY_ORDER=["SPRAYS", "BRUMES", "MINI BRUMES", "ROLL-ON", "MUSCS TAHARA", "AIR FRESHENER", "LINGETTES", "TUBES 35ML", "LUXURY 30ML", "LATTAFA", "VOLARÉ", "PARIS CORNER", "MAISON EAU D'OR", "MAISON ALHAMBRA", "FRAGRANCE WORLD", "FRENCH AVENUE", "GULF ORCHID", "LOUI MARTIN", "DUBAÏ FLOWER", "REEF", "FRAGRANZA", "GRIS MONTAIGNE", "COLLECTION ÉTOILÉE", "COLLECTION PRIVÉE GAZELLE", "COLLECTION MADE IN FRANCE", "QUINTESSENCE", "PARFUMS 50ML", "COFFRETS", "CHOCOLATS"].filter(c=>!DELETED_CATEGORIES.includes(c));
+(savedState.categories||[]).forEach(c=>{if(typeof c==="string"&&c.trim()&&!DELETED_CATEGORIES.includes(c)&&!CATEGORY_ORDER.includes(c))CATEGORY_ORDER.push(c.trim())}); 
+products.forEach(p=>{const c=p.category||"PARFUMS 50ML";if(!DELETED_CATEGORIES.includes(c)&&!CATEGORY_ORDER.includes(c))CATEGORY_ORDER.push(c)});
 let CUSTOM_CATEGORIES=Array.isArray(savedState.customCategories)?savedState.customCategories.filter(c=>typeof c==="string"&&c.trim()):((savedState.categories||[]).filter(c=>typeof c==="string"&&c.trim()&&!products.some(p=>(p.category||"PARFUMS 50ML")===c)));
 function renderFilters(){
  const cats=CATEGORY_ORDER.filter(c=>products.some(p=>(p.category||"PARFUMS 50ML")===c)||CUSTOM_CATEGORIES.includes(c));
@@ -1319,27 +1320,27 @@ function applyBulkCategory(){
 }
 function openManageCategoriesModal(){
  if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
- const list=CUSTOM_CATEGORIES.filter(c=>CATEGORY_ORDER.includes(c));
+ const list=CATEGORY_ORDER.filter(c=>c!=="À CLASSER");
  const rows=list.length?list.map(c=>'<div class="category-manage-row"><span>'+escapeHtml(c)+'</span><button type="button" class="ghost" data-category-delete="'+escapeAttr(c)+'">Supprimer…</button></div>').join(""):'<p class="muted">Aucune catégorie personnalisée à gérer.</p>';
- showModal('<div class="create-category-modal"><div class="eyebrow">CATÉGORIES DE LA CAISSE</div><h3>Gérer les catégories</h3><p class="modal-subtitle">Seules les catégories que tu as créées peuvent être supprimées. Les catégories d’origine sont protégées.</p><div class="category-manage-list">'+rows+'</div><div class="modal-actions"><button type="button" class="secondary" id="closeManageCategories">Fermer</button></div></div>');
+ showModal('<div class="create-category-modal"><div class="eyebrow">CATÉGORIES DE LA CAISSE</div><h3>Gérer les catégories</h3><p class="modal-subtitle">Toutes les catégories peuvent être supprimées, y compris celles déjà présentes. « À CLASSER » reste disponible pour ton rangement manuel.</p><div class="category-manage-list">'+rows+'</div><div class="modal-actions"><button type="button" class="secondary" id="closeManageCategories">Fermer</button></div></div>');
  $("closeManageCategories").onclick=closeModal;
  document.querySelectorAll("[data-category-delete]").forEach(btn=>btn.onclick=()=>confirmDeleteCategory(btn.dataset.categoryDelete));
 }
 function confirmDeleteCategory(name){
  if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
- if(!CUSTOM_CATEGORIES.includes(name))return toast("Cette catégorie ne peut pas être supprimée.");
+ if(!CATEGORY_ORDER.includes(name)||name==="À CLASSER")return toast("Cette catégorie ne peut pas être supprimée.");
  const count=products.filter(p=>(p.category||"PARFUMS 50ML")===name).length;
- showModal('<div class="create-category-modal"><div class="eyebrow">CONFIRMATION DE SUPPRESSION</div><h3>Supprimer « '+escapeHtml(name)+' » ?</h3><p class="modal-subtitle">'+count+' produit(s) seront déplacés vers PARFUMS 50ML. Les produits, stocks, ventes et données Shopify ne seront pas supprimés.</p><label for="confirmCategoryName">Pour confirmer, retape exactement le nom de la catégorie</label><input id="confirmCategoryName" type="text" autocomplete="off" placeholder="'+escapeAttr(name)+'"><div class="modal-actions"><button type="button" class="secondary" id="cancelDeleteCategory">Annuler</button><button type="button" id="confirmDeleteCategory" disabled>Supprimer la catégorie</button></div></div>');
+ showModal('<div class="create-category-modal"><div class="eyebrow">CONFIRMATION DE SUPPRESSION</div><h3>Supprimer « '+escapeHtml(name)+' » ?</h3><p class="modal-subtitle">'+count+' produit(s) seront déplacés vers À CLASSER. Les produits, stocks, ventes et données Shopify ne seront pas supprimés.</p><label for="confirmCategoryName">Pour confirmer, retape exactement le nom de la catégorie</label><input id="confirmCategoryName" type="text" autocomplete="off" placeholder="'+escapeAttr(name)+'"><div class="modal-actions"><button type="button" class="secondary" id="cancelDeleteCategory">Annuler</button><button type="button" id="confirmDeleteCategory" disabled>Supprimer la catégorie</button></div></div>');
  const input=$("confirmCategoryName"),confirm=$("confirmDeleteCategory");
  input.oninput=()=>{confirm.disabled=input.value.trim()!==name};
  $("cancelDeleteCategory").onclick=openManageCategoriesModal;
- confirm.onclick=()=>deleteCustomCategory(name);
+ confirm.onclick=()=>deleteCategory(name);
  input.focus();
 }
-function deleteCustomCategory(name){
+function deleteCategory(name){
  if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
  if(!CUSTOM_CATEGORIES.includes(name))return toast("Cette catégorie ne peut pas être supprimée.");
- const fallback=CATEGORY_ORDER.includes("PARFUMS 50ML")?"PARFUMS 50ML":CATEGORY_ORDER[0];
+ const fallback="À CLASSER";if(!CATEGORY_ORDER.includes(fallback))CATEGORY_ORDER.push(fallback);
  products.forEach(p=>{if((p.category||"PARFUMS 50ML")===name)p.category=fallback});
  CUSTOM_CATEGORIES=CUSTOM_CATEGORIES.filter(c=>c!==name);
  CATEGORY_ORDER=CATEGORY_ORDER.filter(c=>c!==name);
@@ -1358,7 +1359,7 @@ function createCategory(){
  const input=$("newCategoryName");const name=(input?.value||"").trim().replace(/\s+/g," ").toLocaleUpperCase("fr-FR");
  if(!name)return toast("Indique le nom de la catégorie.");
  if(CATEGORY_ORDER.some(c=>c.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR")))return toast("Cette catégorie existe déjà.");
- CATEGORY_ORDER.push(name);CUSTOM_CATEGORIES.push(name);filter="Tous";persistState();closeModal();renderFilters();renderProducts();renderProductTable();toast("Catégorie ajoutée à la caisse : "+name);
+ CATEGORY_ORDER.push(name);CUSTOM_CATEGORIES.push(name);DELETED_CATEGORIES=DELETED_CATEGORIES.filter(c=>c!==name);filter="Tous";persistState();closeModal();renderFilters();renderProducts();renderProductTable();toast("Catégorie ajoutée à la caisse : "+name);
 }
 function openStockEditor(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id));if(!p)return;showModal(`<h3>Ajuster le stock</h3><p><b>${escapeHtml(p.name)}</b></p><p class="muted">Stock actuel : ${p.stock}</p><label>Nouvelle quantité en stock</label><input id="stockValue" type="number" min="0" step="1" value="${p.stock}"><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveStock(${p.id})">Enregistrer</button></div>`)}
 async function saveStock(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id)),value=Number($("stockValue").value);if(!p||!Number.isInteger(value)||value<0)return toast("Indique une quantité entière égale ou supérieure à zéro.");if(!p.inventoryItemId)return toast("Produit non relié à Shopify : synchronise le catalogue.");const delta=value-p.stock;if(!delta){closeModal();return}try{await pushShopifyStockChanges([{inventoryItemId:p.inventoryItemId,delta,changeFromQuantity:p.stock}],"pos-stock-"+p.id+"-"+Date.now());p.stock=value;persistState();renderProducts();renderProductTable();closeModal();toast("Stock Shopify mis à jour pour "+p.name)}catch(e){toast("Stock non modifié : "+e.message)}}

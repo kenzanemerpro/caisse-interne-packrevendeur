@@ -1008,6 +1008,12 @@ main{padding:28px;max-width:1500px;width:100%;margin:auto}.top{display:flex;just
   }
 }
 
+.qty-input{width:58px;min-width:52px;padding:5px 6px;border:1px solid var(--line);border-radius:8px;text-align:center;font-weight:700;background:#fff;color:var(--ink)}
+.product-category-select{width:100%;min-width:125px;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font:inherit}
+.category-admin-tools{align-items:center}
+.category-admin-tools input{flex:1;min-width:180px}
+.out-of-stock-heading{margin-top:24px;border-top:2px solid #f0dada;color:var(--red)}
+@media(max-width:700px){.category-admin-tools{display:grid}.category-admin-tools input,.category-admin-tools button{width:100%;min-height:44px}.product-category-select{min-width:0;font-size:12px;padding:8px 5px}}
 </style>
 </head>
 
@@ -1075,7 +1081,7 @@ main{padding:28px;max-width:1500px;width:100%;margin:auto}.top{display:flex;just
     </div>
   </section>
   <section class="section" id="products">
-    <div class="panel"><div class="panel-head"><h2>Catalogue produits</h2><span class="muted">Prix et stocks issus du dernier export Shopify</span></div><p class="muted">Catalogue importé depuis ton dernier export Shopify. Les prix et stocks correspondent aux données du fichier importé.</p><input class="search" id="productsSearch" type="search" placeholder="Rechercher un produit, une marque ou une catégorie…" autocomplete="off"><div id="productTable"></div></div>
+    <div class="panel"><div class="panel-head"><h2>Catalogue produits</h2><span class="muted">Prix et stocks synchronisés avec Shopify</span></div><p class="muted">Tu peux créer tes catégories et affecter manuellement chaque produit à une catégorie.</p><div class="formrow category-admin-tools"><input id="newCategoryName" type="text" placeholder="Nom de la nouvelle catégorie"><button type="button" id="addCategoryButton">Créer une catégorie</button></div><input class="search" id="productsSearch" type="search" placeholder="Rechercher un produit, une marque ou une catégorie…" autocomplete="off"><div id="productTable"></div></div>
   </section>
   <section class="section" id="analytics">
     <div class="analytics-head"><div><div class="eyebrow">PILOTAGE COMMERCIAL</div><h2>Suivi des ventes</h2><p class="muted">Analyse du chiffre d’affaires, des produits et de l’activité de l’équipe.</p></div><select id="analyticsPeriod" class="period-select"><option value="today">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="all">Depuis le début</option></select></div>
@@ -1118,9 +1124,9 @@ try{
   }
 }catch(e){}
 let cart=[],clientPrice="",sales=Array.isArray(savedState.sales)?savedState.sales:[],employees=Array.isArray(savedState.employees)&&savedState.employees.length?savedState.employees:[{name:"Administrateur",role:"Admin",rights:["Toutes les permissions"],admin:true,pin:"0000"},{name:"Employé",role:"Employé",rights:["Ventes","Consulter les stocks"],pin:"1111"}],filter="Tous",currentEmployee=null;
-products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.stocks[p.id])))p.stock=Math.max(0,Number(savedState.stocks[p.id]))});
+products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.stocks[p.id])))p.stock=Math.max(0,Number(savedState.stocks[p.id]));if(savedState.categoryAssignments&&savedState.categoryAssignments[p.id])p.category=savedState.categoryAssignments[p.id]});
 employees.forEach(e=>{if(e.name==="Administrateur")e.admin=true;if(!e.pin)e.pin=e.admin?"0000":"1111";});
-function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
+function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees,categories:CATEGORY_ORDER,categoryAssignments:Object.fromEntries(products.map(p=>[p.id,p.category||"PARFUMS 50ML"]))}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
 let shopifySyncRunning=false,shopifyLastSync=null,shopifySyncError="";
 function normalizeShopifyMatch(value){
  return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\\s+/g," ");
@@ -1191,7 +1197,9 @@ async function syncShopifyProducts(showMessage=false){
 const euro=n=>n.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
 const $=id=>document.getElementById(id);
 function toast(t){$("toast").textContent=t;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
-const CATEGORY_ORDER=["SPRAYS", "BRUMES", "MINI BRUMES", "ROLL-ON", "MUSCS TAHARA", "AIR FRESHENER", "LINGETTES", "TUBES 35ML", "LUXURY 30ML", "LATTAFA", "VOLARÉ", "PARIS CORNER", "MAISON EAU D'OR", "MAISON ALHAMBRA", "FRAGRANCE WORLD", "FRENCH AVENUE", "GULF ORCHID", "LOUI MARTIN", "DUBAÏ FLOWER", "REEF", "FRAGRANZA", "GRIS MONTAIGNE", "COLLECTION ÉTOILÉE", "COLLECTION PRIVÉE GAZELLE", "COLLECTION MADE IN FRANCE", "QUINTESSENCE", "PARFUMS 50ML", "COFFRETS", "CHOCOLATS"];
+let CATEGORY_ORDER=["SPRAYS", "BRUMES", "MINI BRUMES", "ROLL-ON", "MUSCS TAHARA", "AIR FRESHENER", "LINGETTES", "TUBES 35ML", "LUXURY 30ML", "LATTAFA", "VOLARÉ", "PARIS CORNER", "MAISON EAU D'OR", "MAISON ALHAMBRA", "FRAGRANCE WORLD", "FRENCH AVENUE", "GULF ORCHID", "LOUI MARTIN", "DUBAÏ FLOWER", "REEF", "FRAGRANZA", "GRIS MONTAIGNE", "COLLECTION ÉTOILÉE", "COLLECTION PRIVÉE GAZELLE", "COLLECTION MADE IN FRANCE", "QUINTESSENCE", "PARFUMS 50ML", "COFFRETS", "CHOCOLATS"];
+(savedState.categories||[]).forEach(c=>{if(typeof c==="string"&&c.trim()&&!CATEGORY_ORDER.includes(c))CATEGORY_ORDER.push(c.trim())}); 
+products.forEach(p=>{const c=p.category||"PARFUMS 50ML";if(!CATEGORY_ORDER.includes(c))CATEGORY_ORDER.push(c)});
 function renderFilters(){
  const cats=CATEGORY_ORDER.filter(c=>products.some(p=>(p.category||"PARFUMS 50ML")===c));
  $("filters").innerHTML='<button class="chip '+(filter==="Tous"?'active':'')+'" data-filter="Tous">Toutes les catégories · '+products.length+'</button>'+cats.map(c=>'<button class="chip '+(filter===c?'active':'')+'" data-filter="'+escapeAttr(c)+'">'+escapeHtml(c)+' · '+products.filter(p=>(p.category||"PARFUMS 50ML")===c).length+'</button>').join("");
@@ -1205,11 +1213,13 @@ function renderProducts(){
  const q=$("search").value.toLowerCase();
  const list=products.filter(p=>(filter==="Tous"||(p.category||"PARFUMS 50ML")===filter)&&[p.name,p.brand,p.handle].join(" ").toLowerCase().includes(q));
  $("productCount").textContent=list.length+" références";
- if(filter!=="Tous"){$("productGrid").innerHTML=list.map(productCard).join("")||'<div class="empty">Aucun produit trouvé.</div>';return}
- $("productGrid").innerHTML=CATEGORY_ORDER.map(c=>{
-   const items=list.filter(p=>(p.category||"PARFUMS 50ML")===c);
-   return items.length?'<div class="category-heading">'+escapeHtml(c)+' <span class="muted">· '+items.length+'</span></div>'+items.map(productCard).join(""):"";
- }).join("")||'<div class="empty">Aucun produit trouvé.</div>';
+ const available=list.filter(p=>Number(p.stock)>0),unavailable=list.filter(p=>Number(p.stock)<=0);
+ const renderGroups=items=>CATEGORY_ORDER.map(c=>{
+   const group=items.filter(p=>(p.category||"PARFUMS 50ML")===c);
+   return group.length?'<div class="category-heading">'+escapeHtml(c)+' <span class="muted">· '+group.length+'</span></div>'+group.map(productCard).join(""):"";
+ }).join("")+items.filter(p=>!CATEGORY_ORDER.includes(p.category||"PARFUMS 50ML")).map(productCard).join("");
+ const html=renderGroups(available)+(unavailable.length?'<div class="category-heading out-of-stock-heading">ÉPUISÉS <span class="muted">· '+unavailable.length+'</span></div>'+renderGroups(unavailable):"");
+ $("productGrid").innerHTML=html||'<div class="empty">Aucun produit trouvé.</div>';
 }
 function addToCart(id){
   if(!currentEmployee)return toast("Connecte-toi pour utiliser la caisse.");
@@ -1236,7 +1246,7 @@ function getCartPricing(){
   return {subtotal,total,discount:Math.max(0,Math.round((subtotal-total)*100)/100)};
 }
 function renderCart(){
-  $("cartLines").innerHTML=cart.length?cart.map(p=>`<div class="line"><div><div class="line-title">${escapeHtml(p.name)}</div><small>${euro(p.price)} / unité</small><div class="qty"><button onclick="changeQty(${p.id},-1)">−</button><b>${p.qty}</b><button onclick="changeQty(${p.id},1)">+</button></div></div><div class="line-total">${euro(p.price*p.qty)}</div></div>`).join(""):'<div class="empty">Ton panier est vide.</div>';
+  $("cartLines").innerHTML=cart.length?cart.map(p=>`<div class="line"><div><div class="line-title">${escapeHtml(p.name)}</div><small>${euro(p.price)} / unité</small><div class="qty"><button onclick="changeQty(${p.id},-1)">−</button><input class="qty-input" type="number" inputmode="numeric" min="1" max="${Math.max(1,Number(p.stock)||1)}" step="1" value="${p.qty}" aria-label="Quantité de ${escapeAttr(p.name)}" onchange="setCartQty(${p.id},this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"><button onclick="changeQty(${p.id},1)">+</button></div></div><div class="line-total">${euro(p.price*p.qty)}</div></div>`).join(""):'<div class="empty">Ton panier est vide.</div>';
   const pricing=getCartPricing();
   $("cartSubtotal").textContent=euro(pricing.subtotal);
   $("cartDiscountAmount").textContent="− "+euro(pricing.discount);
@@ -1248,6 +1258,7 @@ function renderCart(){
   $("clientPrice").disabled=!cart.length;
   $("priceHint").textContent=clientPrice!==""?"Prix spécial appliqué à cette commande.":"Laisse vide pour conserver les prix du catalogue.";
 }
+function setCartQty(id,value){const l=cart.find(x=>x.id===Number(id)),p=products.find(x=>x.id===Number(id));if(!l||!p)return;const qty=Number(value);if(!Number.isInteger(qty)||qty<1){renderCart();return toast("Indique une quantité entière supérieure à zéro.")}if(qty>p.stock){l.qty=p.stock;renderCart();return toast("Stock insuffisant : maximum "+p.stock+".")}l.qty=qty;renderCart()}
 function changeQty(id,d){let l=cart.find(x=>x.id===id),p=products.find(x=>x.id===id);if(!l)return;l.qty+=d;if(l.qty<=0)cart=cart.filter(x=>x.id!==id);else if(l.qty>p.stock){l.qty=p.stock;toast("Stock insuffisant")}renderCart()}
 async function pushShopifyStockChanges(changes,idempotencyKey){
  if(!Array.isArray(changes)||!changes.length)throw new Error("Aucun changement de stock à envoyer.");
@@ -1279,7 +1290,23 @@ const sm={};list.forEach(s=>{const k=s.employee||"Non renseigné",x=sm[k]||(sm[k
 const recent=list.slice().sort((a,b)=>(saleDateValue(b)||0)-(saleDateValue(a)||0)).slice(0,5);$("recentSales").innerHTML=recent.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Employé</th><th>Paiement</th><th>Statut</th><th>Total</th></tr></thead><tbody>${recent.map(s=>`<tr><td>${escapeHtml(s.date||"")}</td><td>${escapeHtml(s.employee||"—")}</td><td>${escapeHtml(s.method||"—")}</td><td>${escapeHtml(s.status||"Enregistrée")}</td><td><b>${euro(s.total)}</b></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Aucune vente enregistrée sur cette période.</div>'}
 
 function renderStats(){$("statSales").textContent=sales.length;$("statRevenue").textContent=euro(sales.reduce((s,x)=>s+x.total,0));$("statProducts").textContent=products.length}
-function renderProductTable(){const q=($("productsSearch")?.value||"").trim().toLowerCase();const list=products.filter(p=>[p.name,p.brand,p.category,p.handle].join(" ").toLowerCase().includes(q));$("productTable").innerHTML=list.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Stock actuel</th><th>Action</th></tr></thead><tbody>${list.map(p=>`<tr><td data-label="Produit">${escapeHtml(p.name)}</td><td data-label="Catégorie">${escapeHtml(p.category)}</td><td data-label="Prix">${euro(p.price)}</td><td data-label="Stock actuel"><b>${p.stock}</b></td><td data-label="Action"><button class="ghost" onclick="openStockEditor(${p.id})">Ajuster</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Aucun produit ne correspond à ta recherche.</div>'}
+function renderProductTable(){
+ const q=($("productsSearch")?.value||"").trim().toLowerCase();
+ const list=products.filter(p=>[p.name,p.brand,p.category,p.handle].join(" ").toLowerCase().includes(q));
+ $("productTable").innerHTML=list.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th>Catégorie</th><th>Prix</th><th>Stock actuel</th><th>Action</th></tr></thead><tbody>${list.map(p=>`<tr><td data-label="Produit">${escapeHtml(p.name)}</td><td data-label="Catégorie"><select class="product-category-select" aria-label="Catégorie de ${escapeAttr(p.name)}" onchange="assignProductCategory(${p.id},this.value)">${CATEGORY_ORDER.map(c=>`<option value="${escapeAttr(c)}" ${c===(p.category||"PARFUMS 50ML")?"selected":""}>${escapeHtml(c)}</option>`).join("")}</select></td><td data-label="Prix">${euro(p.price)}</td><td data-label="Stock actuel"><b>${p.stock}</b></td><td data-label="Action"><button class="ghost" onclick="openStockEditor(${p.id})">Ajuster</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Aucun produit ne correspond à ta recherche.</div>';
+}
+function assignProductCategory(id,category){
+ if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
+ const p=products.find(x=>x.id===Number(id));if(!p||!CATEGORY_ORDER.includes(category))return;
+ p.category=category;persistState();renderFilters();renderProducts();renderProductTable();toast("Catégorie modifiée pour "+p.name);
+}
+function createCategory(){
+ if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
+ const input=$("newCategoryName"),name=(input?.value||"").trim().replace(/\s+/g," ").toLocaleUpperCase("fr-FR");
+ if(!name)return toast("Indique le nom de la catégorie.");
+ if(CATEGORY_ORDER.some(c=>c.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR")))return toast("Cette catégorie existe déjà.");
+ CATEGORY_ORDER.push(name);persistState();if(input)input.value="";renderFilters();renderProductTable();toast("Catégorie créée : "+name);
+}
 function openStockEditor(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id));if(!p)return;showModal(`<h3>Ajuster le stock</h3><p><b>${escapeHtml(p.name)}</b></p><p class="muted">Stock actuel : ${p.stock}</p><label>Nouvelle quantité en stock</label><input id="stockValue" type="number" min="0" step="1" value="${p.stock}"><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveStock(${p.id})">Enregistrer</button></div>`)}
 async function saveStock(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id)),value=Number($("stockValue").value);if(!p||!Number.isInteger(value)||value<0)return toast("Indique une quantité entière égale ou supérieure à zéro.");if(!p.inventoryItemId)return toast("Produit non relié à Shopify : synchronise le catalogue.");const delta=value-p.stock;if(!delta){closeModal();return}try{await pushShopifyStockChanges([{inventoryItemId:p.inventoryItemId,delta,changeFromQuantity:p.stock}],"pos-stock-"+p.id+"-"+Date.now());p.stock=value;persistState();renderProducts();renderProductTable();closeModal();toast("Stock Shopify mis à jour pour "+p.name)}catch(e){toast("Stock non modifié : "+e.message)}}
 function renderSales(){$("salesTable").innerHTML=sales.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Référence</th><th>Date</th><th>Type</th><th>Paiement</th><th>Statut</th><th>Employé</th><th>Total</th><th>Détail</th></tr></thead><tbody>${sales.map((s,i)=>`<tr><td data-label="Référence"><b>${escapeHtml(s.id)}</b></td><td data-label="Date">${escapeHtml(s.date)}</td><td data-label="Type">${escapeHtml(s.type)}</td><td data-label="Paiement">${escapeHtml(s.method)}</td><td data-label="Statut">${escapeHtml(s.status||"Enregistrée")}</td><td data-label="Employé">${escapeHtml(s.employee||"Non renseigné")}</td><td data-label="Total"><b>${euro(s.total)}</b></td><td data-label="Détail"><button class="ghost" onclick="showSaleDetails(${i})">Voir</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Aucune vente enregistrée pour le moment.</div>'}
@@ -1388,6 +1415,10 @@ window.addEventListener("resize",placeHeaderUser);
 
 const productsSearch=$("productsSearch");
 if(productsSearch)productsSearch.addEventListener("input",renderProductTable);
+const addCategoryButton=$("addCategoryButton");
+if(addCategoryButton)addCategoryButton.onclick=createCategory;
+const newCategoryName=$("newCategoryName");
+if(newCategoryName)newCategoryName.addEventListener("keydown",e=>{if(e.key==="Enter")createCategory()});
 
 document.querySelectorAll(".nav button[data-tab]").forEach(b=>{
   b.onclick=()=>{

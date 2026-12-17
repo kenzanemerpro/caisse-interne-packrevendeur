@@ -16,7 +16,7 @@ module.exports = async function handler(req, res) {
     const { get, put } = await import("@vercel/blob");
 
     if (req.method === "GET") {
-      const blob = await get(PATH, { access: "private" });
+      const blob = await get(PATH, { access: "private", token: process.env.POS_PRIVATE_BLOB_READ_WRITE_TOKEN });
       if (!blob || blob.statusCode !== 200) return res.status(200).json({ state: null });
       const raw = await new Response(blob.stream).text();
       return res.status(200).json({ state: JSON.parse(raw) });
@@ -38,7 +38,8 @@ module.exports = async function handler(req, res) {
       addRandomSuffix: false,
       allowOverwrite: true,
       contentType: "application/json",
-      cacheControlMaxAge: 60
+      cacheControlMaxAge: 60,
+      token: process.env.POS_PRIVATE_BLOB_READ_WRITE_TOKEN
     });
     return res.status(200).json({ ok: true });
   } catch (error) {

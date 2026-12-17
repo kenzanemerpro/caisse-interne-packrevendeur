@@ -10,13 +10,13 @@ module.exports = async function handler(req, res) {
   if (!requirePosSession(req, res)) return;
 
   try {
-    if (!process.env.POS_PRIVATE_BLOB_READ_WRITE_TOKEN) {
+    if (!process.env.POS_PRIVATE_READ_WRITE_TOKEN) {
       return res.status(503).json({ error: "Stockage partagé non configuré. Ajoute un Blob Store privé au projet Vercel." });
     }
     const { get, put } = await import("@vercel/blob");
 
     if (req.method === "GET") {
-      const blob = await get(PATH, { access: "private", token: process.env.POS_PRIVATE_BLOB_READ_WRITE_TOKEN });
+      const blob = await get(PATH, { access: "private", token: process.env.POS_PRIVATE_READ_WRITE_TOKEN });
       if (!blob || blob.statusCode !== 200) return res.status(200).json({ state: null });
       const raw = await new Response(blob.stream).text();
       return res.status(200).json({ state: JSON.parse(raw) });
@@ -39,7 +39,7 @@ module.exports = async function handler(req, res) {
       allowOverwrite: true,
       contentType: "application/json",
       cacheControlMaxAge: 60,
-      token: process.env.POS_PRIVATE_BLOB_READ_WRITE_TOKEN
+      token: process.env.POS_PRIVATE_READ_WRITE_TOKEN
     });
     return res.status(200).json({ ok: true });
   } catch (error) {

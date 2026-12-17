@@ -10,7 +10,7 @@ module.exports = async function handler(req, res) {
   if (!requirePosSession(req, res)) return;
 
   try {
-    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    if (!process.env.POS_PRIVATE_BLOB_READ_WRITE_TOKEN) {
       return res.status(503).json({ error: "Stockage partagé non configuré. Ajoute un Blob Store privé au projet Vercel." });
     }
     const { get, put } = await import("@vercel/blob");

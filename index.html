@@ -14,6 +14,7 @@ main{padding:28px;max-width:1500px;width:100%;margin:auto}.top{display:flex;just
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}.stat,.panel,.product,.cart{background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}.stat{padding:17px}.stat span{color:var(--muted);font-size:12px}.stat strong{display:block;font-size:24px;margin-top:7px;letter-spacing:-.04em}.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,.9fr);gap:16px;align-items:start}.panel{padding:18px}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:15px}.panel h2{font-size:16px;margin:0}.muted{color:var(--muted)}.search{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;outline:none;background:#fafafa;margin-bottom:12px}.search:focus,input:focus,select:focus{border-color:#aaa;outline:none}.filters{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}.chip{border:1px solid var(--line);background:#fff;color:#555;padding:7px 10px;border-radius:999px;font-size:12px}.chip.active{background:#222;color:#fff;border-color:#222}.products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.product{padding:13px;min-height:144px;display:flex;flex-direction:column;gap:8px}.product .thumb{height:58px;width:58px;background:#f1f2f4;border-radius:13px;display:grid;place-items:center;font-size:21px;overflow:hidden}.product .thumb img{width:100%;height:100%;object-fit:contain}.product strong{font-size:13px}.product small{color:var(--muted)}.product-foot{display:flex;align-items:center;justify-content:space-between;margin-top:auto;gap:8px}.price{font-weight:750}.add{padding:7px 10px;border-radius:9px;font-size:12px}.stock{font-size:11px;color:var(--green)}.stock.out{color:var(--red)}
 .cart{padding:18px;position:sticky;top:18px}.cart-lines{display:grid;gap:10px;min-height:110px}.line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.line-title{font-weight:650}.line small{color:var(--muted)}.qty{display:flex;align-items:center;gap:7px;margin-top:7px}.qty button{padding:3px 8px;background:#f0f1f3;color:#333}.line-total{font-weight:700;text-align:right}.total{display:flex;justify-content:space-between;align-items:center;padding:17px 0;font-weight:700}.total strong{font-size:24px}.pay-actions{display:grid;grid-template-columns:1fr;gap:8px}.pay-actions button{padding:12px 8px}.full{width:100%;margin-top:9px}.empty{color:var(--muted);padding:28px 5px;text-align:center}
 .section{display:none}.section.active{display:block}.table{width:100%;border-collapse:collapse}.table th,.table td{text-align:left;padding:12px;border-bottom:1px solid var(--line);font-size:13px}.table th{color:var(--muted);font-weight:600}.pill{background:#eef7f1;color:var(--green);padding:4px 8px;border-radius:999px;font-size:11px}.row-actions{display:flex;gap:8px;flex-wrap:wrap}.formrow{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.formrow input,.formrow select{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}.modal-bg{display:none;position:fixed;inset:0;background:rgba(12,16,24,.68);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:20000;align-items:center;justify-content:center;padding:20px}.modal-bg.show{display:flex}.modal{position:relative;z-index:20001;background:white;border:1px solid rgba(255,255,255,.7);border-radius:20px;padding:22px;max-width:480px;width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;box-shadow:0 24px 90px rgba(0,0,0,.38)}.modal h3{margin:0 0 8px}.modal p{color:var(--muted);font-size:13px}.modal input,.modal select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;margin:6px 0 12px}.modal-actions{display:flex;gap:8px;justify-content:flex-end}.toast{position:fixed;bottom:20px;right:20px;background:#222;color:#fff;padding:12px 16px;border-radius:12px;display:none;z-index:30000}
+@media(max-width:700px){.toast{left:12px!important;right:12px!important;bottom:calc(88px + env(safe-area-inset-bottom))!important;top:auto!important;width:max-content;max-width:calc(100% - 24px);margin:0 auto;text-align:center;box-shadow:0 8px 26px rgba(0,0,0,.2)}}
 @media(max-width:700px){.toast{left:50%;right:auto;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);text-align:center;z-index:30000}}
 .client-price-box{margin-top:14px;padding:15px;background:#f7f8fa;border:1px solid #eceef1;border-radius:15px}
 .client-price-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -1055,7 +1056,7 @@ main{padding:28px;max-width:1500px;width:100%;margin:auto}.top{display:flex;just
         <div class="panel-head"><h2>Catalogue produits</h2><span class="muted" id="productCount">773 références</span></div>
         <input class="search" id="search" placeholder="Rechercher un parfum ou une marque…">
         <div class="category-tools"><button type="button" class="category-toggle" id="categoryToggle" aria-expanded="false">☷ &nbsp; Filtrer par catégorie <span id="categoryChevron">⌄</span></button><span class="muted" id="activeCategoryLabel">Toutes</span></div>
-        <div class="category-drawer" id="categoryDrawer" hidden><div class="category-drawer-head"><div class="category-drawer-title">Catégories</div><button type="button" class="category-close" id="categoryClose" aria-label="Fermer">×</button></div><div class="category-admin-tools category-cash-tools"><input id="cashNewCategoryName" type="text" placeholder="Nom de la catégorie" aria-label="Nom de la nouvelle catégorie"><button type="button" id="cashAddCategoryButton">+ Créer</button></div><div id="filters" class="category-list"></div></div>
+        <div class="category-drawer" id="categoryDrawer" hidden><div class="category-drawer-head"><div class="category-drawer-title">Catégories</div><button type="button" class="category-close" id="categoryClose" aria-label="Fermer">×</button></div><div class="category-drawer-title" style="margin:0 0 8px">Créer une catégorie pour la caisse</div><p class="muted" style="font-size:11px;margin:0 0 10px">Cette catégorie reste uniquement dans la caisse et ne modifie pas Shopify.</p><div class="category-admin-tools category-cash-tools"><input id="cashNewCategoryName" type="text" placeholder="Nom de la catégorie" aria-label="Nom de la nouvelle catégorie"><button type="button" id="cashAddCategoryButton">+ Créer</button></div><div id="filters" class="category-list"></div></div>
         <div class="products" id="productGrid"></div>
       </div>
       <div class="cart" id="mobileCartPanel">
@@ -1084,7 +1085,7 @@ main{padding:28px;max-width:1500px;width:100%;margin:auto}.top{display:flex;just
     </div>
   </section>
   <section class="section" id="products">
-    <div class="panel"><div class="panel-head"><h2>Catalogue produits</h2><span class="muted">Prix et stocks synchronisés avec Shopify</span></div><p class="muted">Tu peux créer tes catégories et affecter manuellement chaque produit à une catégorie.</p><div class="formrow category-admin-tools"><input id="newCategoryName" type="text" placeholder="Nom de la nouvelle catégorie"><button type="button" id="addCategoryButton">Créer une catégorie</button></div><input class="search" id="productsSearch" type="search" placeholder="Rechercher un produit, une marque ou une catégorie…" autocomplete="off"><div id="productTable"></div></div>
+    <div class="panel"><div class="panel-head"><h2>Catalogue produits</h2><span class="muted">Prix et stocks synchronisés avec Shopify</span></div><p class="muted">Tu peux affecter manuellement chaque produit à une catégorie de la caisse.</p><input class="search" id="productsSearch" type="search" placeholder="Rechercher un produit, une marque ou une catégorie…" autocomplete="off"><div id="productTable"></div></div>
   </section>
   <section class="section" id="analytics">
     <div class="analytics-head"><div><div class="eyebrow">PILOTAGE COMMERCIAL</div><h2>Suivi des ventes</h2><p class="muted">Analyse du chiffre d’affaires, des produits et de l’activité de l’équipe.</p></div><select id="analyticsPeriod" class="period-select"><option value="today">Aujourd’hui</option><option value="7" selected>7 derniers jours</option><option value="30">30 derniers jours</option><option value="all">Depuis le début</option></select></div>
@@ -1306,12 +1307,19 @@ function assignProductCategory(id,category){
 }
 function createCategory(){
  if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
- const cashInput=$("cashNewCategoryName"),adminInput=$("newCategoryName");
- const input=(cashInput?.value||"").trim()?cashInput:adminInput;
+ const input=$("cashNewCategoryName");
  const name=(input?.value||"").trim().replace(/\s+/g," ").toLocaleUpperCase("fr-FR");
  if(!name)return toast("Indique le nom de la catégorie.");
  if(CATEGORY_ORDER.some(c=>c.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR")))return toast("Cette catégorie existe déjà.");
- CATEGORY_ORDER.push(name);CUSTOM_CATEGORIES.push(name);persistState();if(input)input.value="";renderFilters();renderProducts();renderProductTable();toast("Catégorie créée dans la caisse : "+name);
+ CATEGORY_ORDER.push(name);
+ CUSTOM_CATEGORIES.push(name);
+ filter="Tous";
+ persistState();
+ input.value="";
+ renderFilters();
+ renderProducts();
+ renderProductTable();
+ toast("Catégorie ajoutée à la caisse : "+name);
 }
 function openStockEditor(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id));if(!p)return;showModal(`<h3>Ajuster le stock</h3><p><b>${escapeHtml(p.name)}</b></p><p class="muted">Stock actuel : ${p.stock}</p><label>Nouvelle quantité en stock</label><input id="stockValue" type="number" min="0" step="1" value="${p.stock}"><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveStock(${p.id})">Enregistrer</button></div>`)}
 async function saveStock(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id)),value=Number($("stockValue").value);if(!p||!Number.isInteger(value)||value<0)return toast("Indique une quantité entière égale ou supérieure à zéro.");if(!p.inventoryItemId)return toast("Produit non relié à Shopify : synchronise le catalogue.");const delta=value-p.stock;if(!delta){closeModal();return}try{await pushShopifyStockChanges([{inventoryItemId:p.inventoryItemId,delta,changeFromQuantity:p.stock}],"pos-stock-"+p.id+"-"+Date.now());p.stock=value;persistState();renderProducts();renderProductTable();closeModal();toast("Stock Shopify mis à jour pour "+p.name)}catch(e){toast("Stock non modifié : "+e.message)}}
@@ -1421,12 +1429,12 @@ window.addEventListener("resize",placeHeaderUser);
 
 const productsSearch=$("productsSearch");
 if(productsSearch)productsSearch.addEventListener("input",renderProductTable);
-const addCategoryButton=$("addCategoryButton");
-if(addCategoryButton)addCategoryButton.onclick=createCategory;
 const newCategoryName=$("newCategoryName");
 if(newCategoryName)newCategoryName.addEventListener("keydown",e=>{if(e.key==="Enter")createCategory()});
 const cashAddCategoryButton=$("cashAddCategoryButton");
 if(cashAddCategoryButton)cashAddCategoryButton.onclick=createCategory;
+const cashNewCategoryName=$("cashNewCategoryName");
+if(cashNewCategoryName)cashNewCategoryName.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();createCategory()}});
 const cashNewCategoryName=$("cashNewCategoryName");
 if(cashNewCategoryName)cashNewCategoryName.addEventListener("keydown",e=>{if(e.key==="Enter")createCategory()});
 

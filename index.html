@@ -1129,6 +1129,36 @@ let cart=[],clientPrice="",sales=Array.isArray(savedState.sales)?savedState.sale
 products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.stocks[p.id])))p.stock=Math.max(0,Number(savedState.stocks[p.id]));if(savedState.categoryAssignments&&savedState.categoryAssignments[p.id])p.category=savedState.categoryAssignments[p.id]});
 employees.forEach(e=>{if(e.name==="Administrateur")e.admin=true;if(!e.pin)e.pin=e.admin?"0000":"1111";});
 function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees,categories:CATEGORY_ORDER,customCategories:CUSTOM_CATEGORIES,categoryAssignments:Object.fromEntries(products.map(p=>[p.id,p.category||"PARFUMS 50ML"])),deletedCategories:DELETED_CATEGORIES}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
+
+function sharedProductKey(p){return String(p.shopifyVariantId||p.handle||((p.name||"")+"|"+(p.brand||""))).trim()}
+function buildSharedCategoryState(){
+ const assignments={};products.forEach(p=>{assignments[sharedProductKey(p)]=p.category||"PARFUMS 50ML"});
+ return {categories:CATEGORY_ORDER,customCategories:CUSTOM_CATEGORIES,deletedCategories:DELETED_CATEGORIES,assignments};
+}
+async function saveSharedCategories(showNotice=false){
+ if(!currentEmployee||!currentEmployee.admin)return;
+ try{
+  const response=await fetch("/api/categories",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(buildSharedCategoryState()),cache:"no-store"});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||"Synchronisation des catégories impossible.");
+  if(showNotice)toast("Catégories synchronisées sur tous les appareils.");
+ }catch(error){toast("Catégories enregistrées sur cet appareil, mais synchronisation commune impossible : "+error.message)}
+}
+async function syncSharedCategories(){
+ if(!currentEmployee)return;
+ const response=await fetch("/api/categories",{method:"GET",cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||"Lecture des catégories partagées impossible.");
+ if(!data.state){await saveSharedCategories(false);return;}
+ const state=data.state;
+ DELETED_CATEGORIES=Array.isArray(state.deletedCategories)?state.deletedCategories.filter(x=>typeof x==="string"):[];
+ CATEGORY_ORDER=Array.isArray(state.categories)?state.categories.filter(x=>typeof x==="string"&&x.trim()&&!DELETED_CATEGORIES.includes(x)):[];
+ if(!CATEGORY_ORDER.includes("À CLASSER"))CATEGORY_ORDER.push("À CLASSER");
+ CUSTOM_CATEGORIES=Array.isArray(state.customCategories)?state.customCategories.filter(x=>CATEGORY_ORDER.includes(x)):[];
+ const assignments=state.assignments&&typeof state.assignments==="object"?state.assignments:{};
+ products.forEach(p=>{const key=sharedProductKey(p);if(Object.prototype.hasOwnProperty.call(assignments,key))p.category=assignments[key];});
+ persistState();renderFilters();renderProducts();renderProductTable();
+}
 let shopifySyncRunning=false,shopifyLastSync=null,shopifySyncError="";
 function normalizeShopifyMatch(value){
  return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\\s+/g," ");
@@ -1316,7 +1346,7 @@ function applyBulkCategory(){
  if(!changes.length)return toast("Ces produits sont déjà dans cette catégorie.");
  showModal('<h3>Confirmer le classement</h3><p>Tu vas déplacer <b>'+changes.length+' produit(s)</b> vers <b>'+escapeHtml(category)+'</b>.</p><div class="bulk-confirm-list">'+changes.slice(0,12).map(p=>'<div>'+escapeHtml(p.name)+'</div>').join("")+(changes.length>12?'<div>… et '+(changes.length-12)+' autre(s)</div>':'')+'</div><p class="muted">Cette action concerne uniquement les catégories de la caisse. Shopify ne sera pas modifié.</p><div class="modal-actions"><button class="secondary" id="cancelBulkCategory">Annuler</button><button id="confirmBulkCategory">Confirmer le classement</button></div>');
  $("cancelBulkCategory").onclick=closeModal;
- $("confirmBulkCategory").onclick=()=>{if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");changes.forEach(p=>p.category=category);persistState();selectedProductIds.clear();closeModal();renderFilters();renderProducts();renderProductTable();toast(changes.length+" produit(s) classé(s) dans "+category)};
+ $("confirmBulkCategory").onclick=()=>{if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");changes.forEach(p=>p.category=category);persistState();saveSharedCategories();selectedProductIds.clear();closeModal();renderFilters();renderProducts();renderProductTable();toast(changes.length+" produit(s) classé(s) dans "+category)};
 }
 function openManageCategoriesModal(){
  if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
@@ -1356,7 +1386,7 @@ function openCategoryContents(category){
    if(should&&!was){p.category=category;added++}
    else if(was&&!should){p.category=fallback;removed++}
   });
-  persistState();renderFilters();renderProducts();renderProductTable();openManageCategoriesModal();
+  persistState();saveSharedCategories();renderFilters();renderProducts();renderProductTable();openManageCategoriesModal();
   toast(added+" ajouté(s), "+removed+" retiré(s) de "+category);
  };
  render();
@@ -1380,7 +1410,7 @@ function deleteCategory(name){
  CUSTOM_CATEGORIES=CUSTOM_CATEGORIES.filter(c=>c!==name);
  CATEGORY_ORDER=CATEGORY_ORDER.filter(c=>c!==name);
  if(filter===name)filter="Tous";
- persistState();closeModal();renderFilters();renderProducts();renderProductTable();
+ persistState();saveSharedCategories();closeModal();renderFilters();renderProducts();renderProductTable();
  toast("Catégorie supprimée · produits déplacés vers "+fallback);
 }
 function openCreateCategoryModal(){
@@ -1394,7 +1424,7 @@ function createCategory(){
  const input=$("newCategoryName");const name=(input?.value||"").trim().replace(/\s+/g," ").toLocaleUpperCase("fr-FR");
  if(!name)return toast("Indique le nom de la catégorie.");
  if(CATEGORY_ORDER.some(c=>c.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR")))return toast("Cette catégorie existe déjà.");
- CATEGORY_ORDER.push(name);CUSTOM_CATEGORIES.push(name);DELETED_CATEGORIES=DELETED_CATEGORIES.filter(c=>c!==name);filter="Tous";persistState();closeModal();renderFilters();renderProducts();renderProductTable();toast("Catégorie ajoutée à la caisse : "+name);
+ CATEGORY_ORDER.push(name);CUSTOM_CATEGORIES.push(name);DELETED_CATEGORIES=DELETED_CATEGORIES.filter(c=>c!==name);filter="Tous";persistState();saveSharedCategories();closeModal();renderFilters();renderProducts();renderProductTable();toast("Catégorie ajoutée à la caisse : "+name);
 }
 function openStockEditor(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id));if(!p)return;showModal(`<h3>Ajuster le stock</h3><p><b>${escapeHtml(p.name)}</b></p><p class="muted">Stock actuel : ${p.stock}</p><label>Nouvelle quantité en stock</label><input id="stockValue" type="number" min="0" step="1" value="${p.stock}"><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveStock(${p.id})">Enregistrer</button></div>`)}
 async function saveStock(id){if(!currentEmployee||(!currentEmployee.admin&&!(currentEmployee.rights||[]).includes("Modifier les stocks")))return toast("Tu n’as pas l’autorisation de modifier les stocks.");const p=products.find(x=>x.id===Number(id)),value=Number($("stockValue").value);if(!p||!Number.isInteger(value)||value<0)return toast("Indique une quantité entière égale ou supérieure à zéro.");if(!p.inventoryItemId)return toast("Produit non relié à Shopify : synchronise le catalogue.");const delta=value-p.stock;if(!delta){closeModal();return}try{await pushShopifyStockChanges([{inventoryItemId:p.inventoryItemId,delta,changeFromQuantity:p.stock}],"pos-stock-"+p.id+"-"+Date.now());p.stock=value;persistState();renderProducts();renderProductTable();closeModal();toast("Stock Shopify mis à jour pour "+p.name)}catch(e){toast("Stock non modifié : "+e.message)}}
@@ -1445,7 +1475,7 @@ function confirmDeleteEmployee(i){
 }
 function refreshLoginChoices(){$("loginEmployee").innerHTML=employees.map((e,i)=>`<option value="${i}">${escapeHtml(e.name)}${e.admin?" · Administrateur":""}</option>`).join("")}
 function updateSessionDisplay(){const staffTab=document.querySelector('.nav button[data-tab="team"]');if(staffTab)staffTab.style.display=currentEmployee&&currentEmployee.admin?"":"none";if(!currentEmployee||!currentEmployee.admin){const teamSection=$("team");if(teamSection&&teamSection.classList.contains("active"))document.querySelector('.nav button[data-tab="cash"]').click();}$("sessionName").textContent=currentEmployee?currentEmployee.name:"Non connecté";$("sessionRole").textContent=currentEmployee?(currentEmployee.admin?"Administrateur · Accès complet":"Employé · Session active"):"Connexion requise";$("sessionAvatar").textContent=currentEmployee?currentEmployee.name.trim().charAt(0).toUpperCase():"?"}
-function login(){const e=employees[Number($("loginEmployee").value)],pin=$("loginPin").value.trim();if(!e||pin!==e.pin){toast("Employé ou code PIN incorrect.");$("loginPin").value="";return}currentEmployee=e;$("loginPin").value="";$("loginOverlay").style.display="none";updateSessionDisplay();syncShopifyProducts(false).catch(()=>{});toast("Bienvenue "+e.name)}
+function login(){const e=employees[Number($("loginEmployee").value)],pin=$("loginPin").value.trim();if(!e||pin!==e.pin){toast("Employé ou code PIN incorrect.");$("loginPin").value="";return}currentEmployee=e;$("loginPin").value="";$("loginOverlay").style.display="none";updateSessionDisplay();syncShopifyProducts(false).then(()=>syncSharedCategories()).catch(error=>toast("Synchronisation des catégories : "+error.message));toast("Bienvenue "+e.name)}
 $("loginButton").onclick=login;$("loginPin").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
 $("logoutButton").onclick=()=>{if(cart.length&&!confirm("Le panier en cours sera vidé. Se déconnecter ?"))return;cart=[];renderCart();currentEmployee=null;updateSessionDisplay();refreshLoginChoices();$("loginOverlay").style.display="flex";$("loginPin").value=""};
 $("changeAdminPin").onclick=()=>{if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");showModal(`<h3>Modifier le PIN administrateur</h3><p class="muted">PIN initial : 0000. Change-le avant de laisser utiliser la caisse.</p><label>Nouveau PIN (4 à 6 chiffres)</label><input id="adminPinNew" type="password" inputmode="numeric" maxlength="6"><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveAdminPin()">Enregistrer</button></div>`)}

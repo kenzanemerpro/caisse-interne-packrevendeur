@@ -1200,7 +1200,7 @@ async function syncShopifyProducts(showMessage=false){
     if(!p){const matches=products.filter(x=>!x.shopifyVariantId&&norm(x.name)===norm(r.name));if(matches.length===1)p=matches[0]}
     const variantName=multi&&r.variantTitle&&r.variantTitle!=="Default Title"?r.name+" — "+r.variantTitle:r.name;
     if(p){
-     Object.assign(p,{shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",handle:localHandle,brand:p.brand||r.vendor||"Grossiste Lyonnais"});
+     Object.assign(p,{name:variantName,shopifyProductId:r.shopifyProductId,shopifyVariantId:r.shopifyVariantId,inventoryItemId:r.inventoryItemId,price:r.price,stock:r.stock,image:r.image||p.image,barcode:r.barcode||p.barcode||"",sku:r.sku||p.sku||"",handle:localHandle,brand:p.brand||r.vendor||"Grossiste Lyonnais"});
      updated++;
     }else{
      const id=products.reduce((m,x)=>Math.max(m,Number(x.id)||0),0)+1;

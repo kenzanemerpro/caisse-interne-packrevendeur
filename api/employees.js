@@ -61,8 +61,8 @@ module.exports = async function handler(req, res) {
 
     if (action === "bootstrap") {
       if (state) return res.status(409).json({ error:"Les employés sont déjà synchronisés." });
-      if (!Array.isArray(body.employees) || body.employees.length < 1 || body.employees.length > 1000) {
-        return res.status(400).json({ error:"Liste initiale des employés invalide." });
+      if (!Array.isArray(body.employees) || body.employees.length < 1 || JSON.stringify(body.employees).length > 2_000_000) {
+        return res.status(400).json({ error:"Liste initiale des employés invalide ou trop volumineuse." });
       }
       const source = body.employees;
       const admin = source.find(e => e && e.admin);

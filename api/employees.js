@@ -61,7 +61,7 @@ module.exports = async function handler(req, res) {
 
     if (action === "bootstrap") {
       if (state) return res.status(409).json({ error:"Les employés sont déjà synchronisés." });
-      if (!Array.isArray(body.employees) || body.employees.length < 1 || body.employees.length > 6) {
+      if (!Array.isArray(body.employees) || body.employees.length < 1 || body.employees.length > 1000) {
         return res.status(400).json({ error:"Liste initiale des employés invalide." });
       }
       const source = body.employees;
@@ -78,8 +78,8 @@ module.exports = async function handler(req, res) {
         employees.push({ id:String(e.id || crypto.randomUUID()), name, role:e.admin?"Admin":"Employé",
           rights:Array.isArray(e.rights)?e.rights:[], admin:!!e.admin, ...makePin(pin) });
       }
-      if (employees.filter(e=>!e.admin).length > 5 || employees.filter(e=>e.admin).length !== 1) {
-        return res.status(400).json({ error:"La caisse doit avoir un seul administrateur et cinq employés maximum." });
+      if (employees.filter(e=>e.admin).length !== 1) {
+        return res.status(400).json({ error:"La caisse doit avoir un seul administrateur." });
       }
       state = { employees };
       await writeState(state);
@@ -105,7 +105,7 @@ module.exports = async function handler(req, res) {
       const name = cleanName(body.employee?.name), pin = String(body.employee?.pin || "");
       if (!name) return res.status(400).json({ error:"Indique le nom de l'employé." });
       if (!validPin(pin)) return res.status(400).json({ error:"Le PIN doit contenir 4 à 6 chiffres." });
-      if (state.employees.filter(e=>!e.admin).length >= 5) return res.status(400).json({ error:"Limite de 5 employés atteinte." });
+
       if (state.employees.some(e=>checkPin(pin,e))) return res.status(409).json({ error:"Ce PIN est déjà utilisé." });
       const e = body.employee;
       state.employees.push({ id:crypto.randomUUID(), name, role:"Employé",

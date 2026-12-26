@@ -106,10 +106,32 @@ module.exports = async function handler(req, res) {
       if (!name) return res.status(400).json({ error:"Indique le nom de l'employé." });
       if (!validPin(pin)) return res.status(400).json({ error:"Le PIN doit contenir 4 à 6 chiffres." });
 
+      // Relire la dernière version juste avant l'ajout pour ne pas repartir
+      // d'une copie potentiellement ancienne chargée au début de la requête.
+      const latest = await readState();
+      if (!latest || !Array.isArray(latest.employees) || !latest.employees.length) {
+        return res.status(409).json({ error:"La liste partagée des employés est indisponible. Aucun compte n'a été modifié." });
+      }
+      state = latest;
+      const latestAdmin = state.employees.find(e => e.admin);
+      if (!latestAdmin || !checkPin(body.adminPin, latestAdmin)) {
+        return res.status(403).json({ error:"Code PIN administrateur incorrect." });
+      }
       if (state.employees.some(e=>checkPin(pin,e))) return res.status(409).json({ error:"Ce PIN est déjà utilisé." });
       const e = body.employee;
-      state.employees.push({ id:crypto.randomUUID(), name, role:"Employé",
-        rights:Array.isArray(e.rights)?e.rights:[], admin:false, ...makePin(pin) });
+      const newEmployee = { id:crypto.randomUUID(), name, role:"Employé",
+        rights:Array.isArray(e.rights)?e.rights:[], admin:false, ...makePin(pin) };
+      state.employees.push(newEmployee);
+      await writeState(state);
+
+      // Vérification après écriture : ne jamais annoncer un ajout si le Blob
+      // n'a pas conservé tous les comptes attendus.
+      const saved = await readState();
+      const savedIds = new Set((saved?.employees || []).map(x => x.id));
+      if (!savedIds.has(newEmployee.id) || state.employees.some(x => !savedIds.has(x.id))) {
+        return res.status(409).json({ error:"La sauvegarde partagée a été modifiée simultanément. Aucun compte n'a été supprimé volontairement : actualise la caisse et réessaie." });
+      }
+      return res.status(200).json({ employees:saved.employees.map(publicEmployee) });
     } else if (action === "update") {
       const e = state.employees.find(x=>x.id===String(body.employee?.id || ""));
       if (!e || e.admin) return res.status(404).json({ error:"Employé introuvable." });

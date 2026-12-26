@@ -1489,7 +1489,7 @@ async function saveEmployee(i){
 }
 $("addEmployee").onclick=()=>{
   if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
-  if(employees.filter(e=>!e.admin).length>=5)return toast("Tu peux ajouter jusqu'à 5 employés.");
+
   showModal(`<h3>Ajouter un employé</h3><label>Nom de l'employé</label><input id="newEmp" placeholder="Ex. Sarah"><label>Code PIN personnel (4 à 6 chiffres)</label><input id="newEmpPin" type="password" inputmode="numeric" maxlength="6" placeholder="Ex. 2468"><label style="display:block;margin:6px 0 10px">Autorisations de départ</label><div style="display:grid;gap:9px;max-height:45vh;overflow:auto">${EMPLOYEE_RIGHTS.map((r,i)=>`<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="newperm" value="${r}" ${i===0||i===1?"checked":""} style="width:auto;margin:0">${r}</label>`).join("")}</div><div class="modal-actions" style="margin-top:18px"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="createEmployee()">Ajouter</button></div>`);
 };
 async function createEmployee(){

@@ -1130,7 +1130,36 @@ try{
 }catch(e){}
 let cart=[],clientPrice="",sales=Array.isArray(savedState.sales)?savedState.sales:[],employees=Array.isArray(savedState.employees)&&savedState.employees.length?savedState.employees:[{name:"Administrateur",role:"Admin",rights:["Toutes les permissions"],admin:true,pin:"0000"},{name:"Employé",role:"Employé",rights:["Ventes","Consulter les stocks"],pin:"1111"}],filter="Tous",currentEmployee=null;
 products.forEach(p=>{if(savedState.stocks&&Number.isFinite(Number(savedState.stocks[p.id])))p.stock=Math.max(0,Number(savedState.stocks[p.id]));if(savedState.categoryAssignments&&savedState.categoryAssignments[p.id])p.category=savedState.categoryAssignments[p.id]});
-employees.forEach(e=>{if(e.name==="Administrateur")e.admin=true;if(!e.pin)e.pin=e.admin?"0000":"1111";});
+employees.forEach((e,i)=>{if(e.name==="Administrateur")e.admin=true;if(!e.id)e.id=e.admin?"admin":("legacy-"+i+"-"+Math.random().toString(36).slice(2,8));if(!e.pin)e.pin=e.admin?"0000":"1111";});
+let currentAdminPin=null,sharedEmployeesReady=false;
+async function employeeApi(payload){
+ const response=await fetch("/api/employees",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||"Synchronisation des employés impossible.");
+ return data;
+}
+async function initializeSharedEmployees(){
+ try{
+  let response=await fetch("/api/employees",{cache:"no-store"});
+  if(response.status===401){
+   const pin=prompt("Code de synchronisation de la caisse (à demander à l'administrateur) :");
+   if(!pin)throw new Error("Connexion à la synchronisation annulée.");
+   const auth=await fetch("/api/shopify-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});
+   const authData=await auth.json().catch(()=>({}));
+   if(!auth.ok)throw new Error(authData.error||"Code de synchronisation incorrect.");
+   response=await fetch("/api/employees",{cache:"no-store"});
+  }
+  let data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||"Lecture des employés impossible.");
+  if(!Array.isArray(data.state)){
+   const admin=employees.find(e=>e.admin);
+   const seeded=await employeeApi({action:"bootstrap",employees:employees.map(e=>({id:e.id,name:e.name,role:e.role,rights:e.rights,admin:!!e.admin,pin:e.pin})),adminPin:admin?.pin});
+   data={state:seeded.employees};
+  }
+  employees=data.state;sharedEmployeesReady=true;
+  persistState();refreshLoginChoices();renderTeam();
+ }catch(error){sharedEmployeesReady=false;toast("Employés non synchronisés : "+error.message)}
+}
 function persistState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({sales,stocks:Object.fromEntries(products.map(p=>[p.id,p.stock])),employees,categories:CATEGORY_ORDER,customCategories:CUSTOM_CATEGORIES,categoryAssignments:Object.fromEntries(products.map(p=>[p.id,p.category||"PARFUMS 50ML"])),deletedCategories:DELETED_CATEGORIES}));return true}catch(e){toast("Impossible d'enregistrer les données sur cet appareil.");return false}}
 
 function sharedProductKey(p){return String(p.shopifyVariantId||p.handle||((p.name||"")+"|"+(p.brand||""))).trim()}
@@ -1448,44 +1477,68 @@ function editEmployee(i){
   const e=employees[i];if(!e||e.admin)return;
   showModal(`<h3>Modifier l'employé</h3><label>Nom de l'employé</label><input id="empName" value="${escapeHtml(e.name)}"><label>Nouveau PIN (4 à 6 chiffres, facultatif)</label><input id="empPin" type="password" inputmode="numeric" maxlength="6" placeholder="Laisser vide pour conserver"><label style="display:block;margin:6px 0 10px">Autorisations</label><div style="display:grid;gap:9px;max-height:45vh;overflow:auto">${EMPLOYEE_RIGHTS.map(r=>`<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="perm" value="${r}" ${(e.rights||[]).includes(r)?"checked":""} style="width:auto;margin:0">${r}</label>`).join("")}</div><div class="modal-actions" style="margin-top:18px"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveEmployee(${i})">Enregistrer</button></div>`);
 }
-function saveEmployee(i){
+async function saveEmployee(i){
   if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
   const e=employees[i];if(!e||e.admin)return;
   const name=$("empName").value.trim();if(!name)return toast("Indique le nom de l'employé.");
-  const pin=$("empPin").value.trim();if(pin&&(!/^\d{4,6}$/.test(pin)||employees.some((x,j)=>j!==i&&x.pin===pin)))return toast("PIN invalide ou déjà utilisé.");e.name=name;if(pin)e.pin=pin;e.rights=[...document.querySelectorAll(".perm:checked")].map(x=>x.value);
-  persistState();renderTeam();refreshLoginChoices();closeModal();toast("Fiche employé enregistrée.");
+  const pin=$("empPin").value.trim();
+  try{
+   const data=await employeeApi({action:"update",adminPin:currentAdminPin,employee:{id:e.id,name,pin,rights:[...document.querySelectorAll(".perm:checked")].map(x=>x.value)}});
+   employees=data.employees;persistState();renderTeam();refreshLoginChoices();closeModal();toast("Fiche employé synchronisée sur tous les appareils.");
+  }catch(error){toast("Modification non enregistrée : "+error.message)}
 }
 $("addEmployee").onclick=()=>{
   if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
   if(employees.filter(e=>!e.admin).length>=5)return toast("Tu peux ajouter jusqu'à 5 employés.");
   showModal(`<h3>Ajouter un employé</h3><label>Nom de l'employé</label><input id="newEmp" placeholder="Ex. Sarah"><label>Code PIN personnel (4 à 6 chiffres)</label><input id="newEmpPin" type="password" inputmode="numeric" maxlength="6" placeholder="Ex. 2468"><label style="display:block;margin:6px 0 10px">Autorisations de départ</label><div style="display:grid;gap:9px;max-height:45vh;overflow:auto">${EMPLOYEE_RIGHTS.map((r,i)=>`<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="newperm" value="${r}" ${i===0||i===1?"checked":""} style="width:auto;margin:0">${r}</label>`).join("")}</div><div class="modal-actions" style="margin-top:18px"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="createEmployee()">Ajouter</button></div>`);
 };
-function createEmployee(){
+async function createEmployee(){
   if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
   const name=$("newEmp").value.trim(),pin=$("newEmpPin").value.trim();
   if(!name)return toast("Indique le nom de l'employé.");
-  if(!/^\d{4,6}$/.test(pin)||employees.some(e=>e.pin===pin))return toast("Choisis un PIN unique de 4 à 6 chiffres.");
-  if(employees.filter(e=>!e.admin).length>=5)return toast("Limite de 5 employés atteinte.");
-  employees.push({name,pin,role:"Employé",rights:[...document.querySelectorAll(".newperm:checked")].map(x=>x.value)});
-  persistState();renderTeam();refreshLoginChoices();closeModal();toast("Employé ajouté.");
+  if(!/^\d{4,6}$/.test(pin))return toast("Choisis un PIN de 4 à 6 chiffres.");
+  try{
+   const data=await employeeApi({action:"create",adminPin:currentAdminPin,employee:{name,pin,rights:[...document.querySelectorAll(".newperm:checked")].map(x=>x.value)}});
+   employees=data.employees;persistState();renderTeam();refreshLoginChoices();closeModal();toast("Employé ajouté et synchronisé sur tous les appareils.");
+  }catch(error){toast("Employé non ajouté : "+error.message)}
 }
 function deleteEmployee(i){
   if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
   const e=employees[i];if(!e||e.admin)return;
   showModal(`<h3>Supprimer cet employé ?</h3><p>Le compte de <b>${escapeHtml(e.name)}</b> sera retiré de cette caisse.</p><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="confirmDeleteEmployee(${i})">Supprimer</button></div>`);
 }
-function confirmDeleteEmployee(i){
+async function confirmDeleteEmployee(i){
   if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
   if(!employees[i]||employees[i].admin)return;
-  employees.splice(i,1);persistState();renderTeam();refreshLoginChoices();closeModal();toast("Employé supprimé.");
+  try{
+   const data=await employeeApi({action:"delete",adminPin:currentAdminPin,id:employees[i].id});
+   employees=data.employees;persistState();renderTeam();refreshLoginChoices();closeModal();toast("Employé supprimé de tous les appareils.");
+  }catch(error){toast("Suppression impossible : "+error.message)}
 }
-function refreshLoginChoices(){$("loginEmployee").innerHTML=employees.map((e,i)=>`<option value="${i}">${escapeHtml(e.name)}${e.admin?" · Administrateur":""}</option>`).join("")}
+function refreshLoginChoices(){$("loginEmployee").innerHTML=employees.map(e=>`<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}${e.admin?" · Administrateur":""}</option>`).join("")}
 function updateSessionDisplay(){const staffTab=document.querySelector('.nav button[data-tab="team"]');if(staffTab)staffTab.style.display=currentEmployee&&currentEmployee.admin?"":"none";if(!currentEmployee||!currentEmployee.admin){const teamSection=$("team");if(teamSection&&teamSection.classList.contains("active"))document.querySelector('.nav button[data-tab="cash"]').click();}$("sessionName").textContent=currentEmployee?currentEmployee.name:"Non connecté";$("sessionRole").textContent=currentEmployee?(currentEmployee.admin?"Administrateur · Accès complet":"Employé · Session active"):"Connexion requise";$("sessionAvatar").textContent=currentEmployee?currentEmployee.name.trim().charAt(0).toUpperCase():"?"}
-function login(){const e=employees[Number($("loginEmployee").value)],pin=$("loginPin").value.trim();if(!e||pin!==e.pin){toast("Employé ou code PIN incorrect.");$("loginPin").value="";return}currentEmployee=e;$("loginPin").value="";$("loginOverlay").style.display="none";updateSessionDisplay();syncShopifyProducts(false).then(()=>syncSharedCategories()).catch(error=>toast("Synchronisation des catégories : "+error.message));toast("Bienvenue "+e.name)}
+async function login(){
+ if(!sharedEmployeesReady)return toast("La liste des employés n'est pas synchronisée. Recharge la caisse.");
+ const id=$("loginEmployee").value,pin=$("loginPin").value.trim();
+ try{
+  const data=await employeeApi({action:"login",id,pin});
+  currentEmployee=data.employee;currentAdminPin=currentEmployee.admin?pin:null;
+  $("loginPin").value="";$("loginOverlay").style.display="none";updateSessionDisplay();
+  syncShopifyProducts(false).then(()=>syncSharedCategories()).catch(error=>toast("Synchronisation des catégories : "+error.message));
+  toast("Bienvenue "+currentEmployee.name);
+ }catch(error){toast(error.message);$("loginPin").value=""}
+}
 $("loginButton").onclick=login;$("loginPin").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
-$("logoutButton").onclick=()=>{if(cart.length&&!confirm("Le panier en cours sera vidé. Se déconnecter ?"))return;cart=[];renderCart();currentEmployee=null;updateSessionDisplay();refreshLoginChoices();$("loginOverlay").style.display="flex";$("loginPin").value=""};
+$("logoutButton").onclick=()=>{if(cart.length&&!confirm("Le panier en cours sera vidé. Se déconnecter ?"))return;cart=[];renderCart();currentEmployee=null;currentAdminPin=null;updateSessionDisplay();refreshLoginChoices();$("loginOverlay").style.display="flex";$("loginPin").value=""};
 $("changeAdminPin").onclick=()=>{if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");showModal(`<h3>Modifier le PIN administrateur</h3><p class="muted">PIN initial : 0000. Change-le avant de laisser utiliser la caisse.</p><label>Nouveau PIN (4 à 6 chiffres)</label><input id="adminPinNew" type="password" inputmode="numeric" maxlength="6"><div class="modal-actions"><button class="secondary" onclick="closeModal()">Annuler</button><button onclick="saveAdminPin()">Enregistrer</button></div>`)}
-function saveAdminPin(){if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");const a=employees.find(e=>e.admin),pin=$("adminPinNew").value.trim();if(!a||!/^\d{4,6}$/.test(pin)||employees.some(e=>e!==a&&e.pin===pin))return toast("PIN invalide ou déjà utilisé.");a.pin=pin;persistState();refreshLoginChoices();closeModal();toast("PIN administrateur modifié.")}
+async function saveAdminPin(){
+ if(!currentEmployee||!currentEmployee.admin)return toast("Action réservée à l’administrateur.");
+ const pin=$("adminPinNew").value.trim();if(!/^\d{4,6}$/.test(pin))return toast("PIN invalide.");
+ try{
+  const data=await employeeApi({action:"change_admin_pin",adminPin:currentAdminPin,newPin:pin});
+  currentAdminPin=pin;employees=data.employees;persistState();refreshLoginChoices();closeModal();toast("PIN administrateur synchronisé sur tous les appareils.");
+ }catch(error){toast("PIN non modifié : "+error.message)}
+}
 $("cashPay").onclick=()=>{if(!cart.length)return toast("Panier vide");checkout("Espèces")};
 $("remoteSale").onclick=()=>checkout("À encaisser / distance","À distance");
 $("clearCart").onclick=()=>{cart=[];clientPrice="";renderCart()};$("search").oninput=renderProducts;
@@ -1567,7 +1620,7 @@ $("categoryBackdrop").onclick=closeCategoryDrawer;
 $("analyticsPeriod").onchange=renderAnalytics;
 $("goSalesHistory").onclick=()=>document.querySelector('.nav button[data-tab="sales"]').click();
 $("exportSales").onclick=()=>{let rows=[["Référence","Date","Type","Paiement","Statut","Employé","Produit","Quantité","Prix unitaire","Total ligne","Total vente"],...sales.flatMap(s=>(s.items||[]).map(i=>[s.id,s.date,s.type,s.method,s.status||"Enregistrée",s.employee||"Non renseigné",i.name,i.qty,i.price,i.qty*i.price,s.total]))];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(";")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="ventes-demo.csv";a.click();URL.revokeObjectURL(a.href)};
-persistState();renderFilters();renderProducts();renderCart();renderStats();renderTeam();refreshLoginChoices();updateSessionDisplay();renderAnalytics();
+persistState();renderFilters();renderProducts();renderCart();renderStats();renderTeam();refreshLoginChoices();updateSessionDisplay();renderAnalytics();initializeSharedEmployees();
 setInterval(()=>{if(currentEmployee)syncShopifyProducts(false).catch(()=>{});},120000);
 </script>
 </body></html>

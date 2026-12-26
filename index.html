@@ -130,6 +130,12 @@ main{padding:28px;max-width:1500px;width:100%;margin:auto}.top{display:flex;just
 }
 @media(min-width:701px){.mobile-checkout-bar{display:none}}
 
+/* Liste employés : laisser toute la liste s'afficher sans zone coupée */
+#team,#team>.panel,#teamTable,#teamTable .table-wrap{height:auto!important;max-height:none!important;overflow:visible!important}
+#teamTable .table{max-height:none!important;overflow:visible!important}
+#teamTable .table tbody{max-height:none!important;overflow:visible!important}
+
+
 
 .cart-head-actions{display:flex;align-items:center;gap:8px}
 .cart-close-mobile{display:none;background:#f0f1f3;color:#222;width:38px;height:38px;padding:0;border-radius:10px;font-size:25px;line-height:1}
@@ -1606,6 +1612,7 @@ document.querySelectorAll(".nav button[data-tab]").forEach(b=>{
     if(b.dataset.tab==="analytics")renderAnalytics();
     if(b.dataset.tab==="sales")renderSales();
     if(b.dataset.tab==="team")renderTeam();
+    const mobileCheckoutBar=$("mobileCheckoutBar");if(mobileCheckoutBar)mobileCheckoutBar.style.display=b.dataset.tab==="cash"?"":"none";
     if(window.matchMedia("(max-width: 700px)").matches)closeMobileNav();
     window.scrollTo({top:0,behavior:"smooth"});
   };
